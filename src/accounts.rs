@@ -80,7 +80,8 @@ pub fn activate(config: &mut Config, label: &str) -> Result<()> {
         .ok_or_else(|| anyhow!("no account named {label}"))?;
     let fresh = config.original.is_none();
     // Values in place right now: a failed switch puts exactly these back.
-    let before = read_global();
+    // Fails before anything is changed, so an unreadable identity is never snapshotted as empty.
+    let before = read_global()?;
     if fresh {
         config.original = Some(before.clone());
     }
@@ -248,25 +249,29 @@ fn token_for(username: &str) -> Result<String> {
         .ok_or_else(missing)
 }
 
-fn read_global() -> Original {
-    Original {
-        name: git_get("user.name"),
-        email: git_get("user.email"),
-        username: git_get(USERNAME_KEY),
-    }
+fn read_global() -> Result<Original> {
+    Ok(Original {
+        name: git_get("user.name")?,
+        email: git_get("user.email")?,
+        username: git_get(USERNAME_KEY)?,
+    })
 }
 
-// Missing key (exit 1), git not installed, or any other failure all map to None.
-fn git_get(key: &str) -> Option<String> {
+// Ok(None) only for a missing key (exit 1). Any other failure is an error, so a
+// snapshot never records a value that was only unreadable.
+fn git_get(key: &str) -> Result<Option<String>> {
     let output = Command::new("git")
         .args(["config", "--global", "--get", key])
         .output()
-        .ok()?;
-    if !output.status.success() {
-        return None;
+        .with_context(|| format!("could not read {key}"))?;
+    match output.status.code() {
+        Some(0) => {
+            let value = String::from_utf8_lossy(&output.stdout).trim().to_string();
+            Ok((!value.is_empty()).then_some(value))
+        }
+        Some(1) => Ok(None),
+        _ => bail!("could not read {key}"),
     }
-    let value = String::from_utf8_lossy(&output.stdout).trim().to_string();
-    (!value.is_empty()).then_some(value)
 }
 
 fn git_set(key: &str, value: &str) -> Result<()> {
