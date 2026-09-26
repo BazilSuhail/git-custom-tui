@@ -50,6 +50,10 @@ pub fn valid_date(value: &str) -> bool {
     if parts.len() != 3 || parts[0].len() != 4 || parts[1].len() != 2 || parts[2].len() != 2 {
         return false;
     }
+    // str::parse accepts a leading '+', which git would then reject after staging.
+    if !parts.iter().all(|part| part.bytes().all(|b| b.is_ascii_digit())) {
+        return false;
+    }
     let Ok(year) = parts[0].parse::<i32>() else {
         return false;
     };
@@ -82,7 +86,11 @@ pub fn valid_date(value: &str) -> bool {
 
 pub fn valid_time(value: &str) -> bool {
     let parts: Vec<_> = value.split(':').collect();
-    if parts.len() != 3 || parts.iter().any(|part| part.len() != 2) {
+    if parts.len() != 3
+        || parts
+            .iter()
+            .any(|part| part.len() != 2 || !part.bytes().all(|b| b.is_ascii_digit()))
+    {
         return false;
     }
     let Ok(hour) = parts[0].parse::<u32>() else {
@@ -226,5 +234,14 @@ mod tests {
         assert_eq!(first_problem(&values("main")), None);
         assert!(first_problem(&values("--mirror")).is_some());
         assert!(first_problem(&values(" -f")).is_some());
+    }
+
+    #[test]
+    fn date_and_time_are_plain_digits() {
+        use super::{valid_date, valid_time};
+        assert!(valid_date("2026-12-06"));
+        assert!(!valid_date("2026-+1-05"));
+        assert!(valid_time("10:00:00"));
+        assert!(!valid_time("+1:00:00"));
     }
 }
