@@ -105,6 +105,9 @@ pub fn first_problem(values: &Values) -> Option<&'static str> {
         Some("Please set a valid time (HH:MM:SS)")
     } else if values.branch.trim().is_empty() {
         Some("Please choose a branch")
+    } else if values.branch.trim().starts_with('-') {
+        // Otherwise `git push origin <branch>` reads it as a flag, e.g. --mirror.
+        Some("Branch names cannot start with '-'")
     } else if values.message.trim().is_empty() {
         Some("Please write a commit message")
     } else {
@@ -207,5 +210,21 @@ mod tests {
         // An item may start with a flag.
         assert_eq!(b("- a - --push pushes"), "feat: x\n\n- a\n- --push pushes");
         assert_eq!(b("--push first\n- b"), "feat: x\n\n- --push first\n- b");
+    }
+
+    #[test]
+    fn branch_cannot_look_like_a_flag() {
+        use super::{first_problem, Values};
+        let values = |branch: &str| Values {
+            date: "2026-12-06".into(),
+            time: "10:00:00".into(),
+            branch: branch.into(),
+            message: "feat: x".into(),
+            amend: false,
+            dry_run: false,
+        };
+        assert_eq!(first_problem(&values("main")), None);
+        assert!(first_problem(&values("--mirror")).is_some());
+        assert!(first_problem(&values(" -f")).is_some());
     }
 }
