@@ -95,12 +95,16 @@ pub fn activate(config: &mut Config, label: &str) -> Result<()> {
         .and_then(|_| git_set("user.email", &account.email))
         .and_then(|_| git_set(USERNAME_KEY, &account.github_username));
     if let Err(error) = applied {
-        restore("user.name", before.name.as_deref()).ok();
-        restore("user.email", before.email.as_deref()).ok();
-        restore(USERNAME_KEY, before.username.as_deref()).ok();
-        if fresh {
+        let rolled_back = restore("user.name", before.name.as_deref())
+            .and(restore("user.email", before.email.as_deref()))
+            .and(restore(USERNAME_KEY, before.username.as_deref()))
+            .is_ok();
+        // Drop the snapshot only when the old values are back. Otherwise keep it on disk,
+        // since it is the only record of what the global identity was.
+        if fresh && rolled_back {
             config.original = None;
         }
+        crate::config::save(config).ok();
         return Err(error);
     }
     config.active_account = Some(label.to_string());
