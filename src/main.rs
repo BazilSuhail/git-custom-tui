@@ -91,6 +91,8 @@ fn run() -> Result<Vec<String>> {
         return Ok(vec![AGENT_GUIDE.into()]);
     }
     if args.clear_config {
+        // Restore the global identity first: clearing the config deletes the only snapshot.
+        accounts::deactivate(&mut config::load()?)?;
         config::clear()?;
         return Ok(vec!["Saved configuration cleared.".into()]);
     }
