@@ -379,18 +379,26 @@ fn finalize(values: &Values, config: &Config, account: Option<&accounts::Account
         ]));
     }
 
-    working("Staging all files...", || {
+    // A failed stage or commit keeps the form open so the message or date can be fixed.
+    let committed = working("Staging all files...", || {
         git::run(&["add", "."]).context("Staging all files failed")
-    })?;
-    working("Creating commit...", || {
-        git::commit(&values.message, &date, values.amend, identity.as_ref())
-    })?;
+    })
+    .and_then(|_| {
+        working("Creating commit...", || {
+            git::commit(&values.message, &date, values.amend, identity.as_ref())
+        })
+    });
+    if let Err(error) = committed {
+        return Ok(Step::Stay(Some(format!("{error:#}"))));
+    }
+    // Best effort: the commit exists, so a failed save of the last-used fields must not stop the push.
     config::save(&Config {
         last_date: date.clone(),
         last_branch: values.branch.clone(),
         last_message: values.message.clone(),
         ..config.clone()
-    })?;
+    })
+    .ok();
 
     screen::set_mood(Mood::Happy);
     // Ctrl+C at the push question means "keep the local commit", not an error.
