@@ -26,11 +26,14 @@ pub fn save(config: &Config) -> Result<()> {
         fs::create_dir_all(parent)
             .with_context(|| format!("could not create {}", parent.display()))?;
     }
+    // Write beside the file, then rename: a crash mid-write leaves the old config intact.
+    let temp = file.with_extension("tmp");
     fs::write(
-        &file,
+        &temp,
         format!("{}\n", serde_json::to_string_pretty(config)?),
     )
-    .with_context(|| format!("could not write {}", file.display()))
+    .with_context(|| format!("could not write {}", temp.display()))?;
+    fs::rename(&temp, &file).with_context(|| format!("could not write {}", file.display()))
 }
 
 pub fn clear() -> Result<()> {
