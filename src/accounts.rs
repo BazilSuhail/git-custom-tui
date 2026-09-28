@@ -30,6 +30,13 @@ pub struct Original {
     pub username: Option<String>,
 }
 
+/// GitHub's login rule. It also keeps newlines and '=' out of the credential request.
+fn valid_username(username: &str) -> bool {
+    !username.is_empty()
+        && username.len() <= 39
+        && username.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')
+}
+
 /// First problem with a candidate account, or None when it can be saved.
 pub fn problem(candidate: &Account, others: &[Account]) -> Option<String> {
     if candidate.label.trim().is_empty() {
@@ -52,11 +59,7 @@ pub fn problem(candidate: &Account, others: &[Account]) -> Option<String> {
     if username.is_empty() {
         return Some("GitHub username is required".into());
     }
-    if username.len() > 39
-        || !username
-            .chars()
-            .all(|c| c.is_ascii_alphanumeric() || c == '-')
-    {
+    if !valid_username(username) {
         return Some(
             "GitHub username may only use letters, digits or '-' (max 39 characters)".into(),
         );
@@ -223,6 +226,9 @@ fn browser_login(extra: &[&str]) -> Result<ExitStatus> {
 
 /// The password Credential Manager holds for `username`. Never put this in an error or a log.
 fn token_for(username: &str) -> Result<String> {
+    if !valid_username(username) {
+        bail!("invalid GitHub username");
+    }
     let mut child = Command::new("git")
         .args(["credential", "fill"])
         .stdin(Stdio::piped())
@@ -314,5 +320,19 @@ fn restore(key: &str, value: Option<&str>) -> Result<()> {
                 bail!("could not unset {key}")
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::valid_username;
+
+    #[test]
+    fn username_rule_blocks_protocol_characters() {
+        assert!(valid_username("octo-cat"));
+        assert!(!valid_username(""));
+        assert!(!valid_username("octo\nhost=evil.example"));
+        assert!(!valid_username("a=b"));
+        assert!(!valid_username(&"a".repeat(40)));
     }
 }
