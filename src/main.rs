@@ -232,6 +232,16 @@ fn working<T: Send>(message: impl AsRef<str>, job: impl FnOnce() -> Result<T> + 
     })
 }
 
+/// The config to save after a commit: the same accounts, with this commit's last-used fields.
+fn remember(config: &Config, date: &str, values: &Values) -> Config {
+    Config {
+        last_date: date.into(),
+        last_branch: values.branch.clone(),
+        last_message: values.message.clone(),
+        ..config.clone()
+    }
+}
+
 fn active_account(config: &Config) -> Option<&accounts::Account> {
     config
         .active_account
@@ -297,13 +307,7 @@ fn direct_commit(args: Args) -> Result<Vec<String>> {
     git::run(&["add", "."]).context("Staging all files failed")?;
     git::commit(&values.message, &date, false, identity.as_ref())?;
     // Best effort, as in the TUI: a failed save must not skip the push of a commit that exists.
-    config::save(&Config {
-        last_date: date.clone(),
-        last_branch: values.branch.clone(),
-        last_message: values.message.clone(),
-        ..config.clone()
-    })
-    .ok();
+    config::save(&remember(&config, &date, &values)).ok();
     if !args.push {
         return Ok(vec![format!(
             "Done. commit ({date}) -> local only (add --push to push)"
@@ -395,13 +399,7 @@ fn finalize(values: &Values, config: &Config, account: Option<&accounts::Account
         return Ok(Step::Stay(Some(format!("{error:#}"))));
     }
     // Best effort: the commit exists, so a failed save of the last-used fields must not stop the push.
-    config::save(&Config {
-        last_date: date.clone(),
-        last_branch: values.branch.clone(),
-        last_message: values.message.clone(),
-        ..config.clone()
-    })
-    .ok();
+    config::save(&remember(config, &date, values)).ok();
 
     screen::set_mood(Mood::Happy);
     // Ctrl+C at the push question means "keep the local commit", not an error.
