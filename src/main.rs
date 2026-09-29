@@ -85,7 +85,8 @@ fn run() -> Result<Vec<String>> {
     // clap short flags are one letter, so `-ml` would parse as `-m l`; rewrite it to `--ml`.
     let args =
         Args::parse_from(
-            std::env::args().map(|arg| if arg == "-ml" { "--ml".into() } else { arg }),
+            // args_os: std::env::args panics on arguments that are not valid Unicode.
+            std::env::args_os().map(|arg| if arg == "-ml" { "--ml".into() } else { arg }),
         );
     if args.agent {
         return Ok(vec![AGENT_GUIDE.into()]);
