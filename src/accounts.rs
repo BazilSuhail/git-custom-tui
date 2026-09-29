@@ -178,6 +178,8 @@ pub fn refresh(account: &mut Account) -> Result<()> {
 pub fn fetch_profile(username: &str) -> Result<Profile> {
     let token = token_for(username)?;
     ureq::get("https://api.github.com/user")
+        // Without a timeout a stalled connection would freeze the TUI.
+        .timeout(std::time::Duration::from_secs(20))
         .set("Authorization", &format!("Bearer {token}"))
         .set("User-Agent", "gct")
         .set("Accept", "application/vnd.github+json")
