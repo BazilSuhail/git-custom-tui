@@ -118,7 +118,7 @@ fn run() -> Result<Vec<String>> {
         return Ok(vec![]);
     }
 
-    let branch = git::current_branch().map_err(|_| anyhow!("Not a git repository"))?;
+    let branch = git::current_branch().map_err(|error| anyhow!("Not a git repository: {error:#}"))?;
     if branch == "HEAD" {
         bail!("HEAD is detached; check out a branch before committing");
     }
@@ -258,7 +258,7 @@ fn identity_and_login(
 
 /// Commits from flags without the TUI, so scripts and agents can run gct.
 fn direct_commit(args: Args) -> Result<Vec<String>> {
-    let branch = git::current_branch().map_err(|_| anyhow!("Not a git repository"))?;
+    let branch = git::current_branch().map_err(|error| anyhow!("Not a git repository: {error:#}"))?;
     // A detached commit would not be on the branch that gets pushed, same rule as the TUI.
     if branch == "HEAD" {
         bail!("HEAD is detached; check out a branch before committing");
@@ -295,12 +295,14 @@ fn direct_commit(args: Args) -> Result<Vec<String>> {
 
     git::run(&["add", "."]).context("Staging all files failed")?;
     git::commit(&values.message, &date, false, identity.as_ref())?;
+    // Best effort, as in the TUI: a failed save must not skip the push of a commit that exists.
     config::save(&Config {
         last_date: date.clone(),
         last_branch: values.branch.clone(),
         last_message: values.message.clone(),
         ..config.clone()
-    })?;
+    })
+    .ok();
     if !args.push {
         return Ok(vec![format!(
             "Done. commit ({date}) -> local only (add --push to push)"
