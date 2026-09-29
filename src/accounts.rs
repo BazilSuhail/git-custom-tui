@@ -327,7 +327,27 @@ fn restore(key: &str, value: Option<&str>) -> Result<()> {
 
 #[cfg(test)]
 mod tests {
-    use super::valid_username;
+    use super::{problem, valid_username, Account};
+
+    fn account(label: &str, email: &str, login: &str) -> Account {
+        Account {
+            label: label.into(),
+            name: "Name".into(),
+            email: email.into(),
+            github_username: login.into(),
+        }
+    }
+
+    #[test]
+    fn problem_catches_bad_or_duplicate_accounts() {
+        let others = [account("work", "a@example.com", "work-user")];
+        assert_eq!(problem(&account("home", "b@example.com", "home-user"), &others), None);
+        assert!(problem(&account("", "b@example.com", "home-user"), &others).is_some());
+        assert!(problem(&account("work", "b@example.com", "home-user"), &others).is_some());
+        assert!(problem(&account("home", "A@example.com", "home-user"), &others).is_some());
+        assert!(problem(&account("home", "b@example.com", "WORK-USER"), &others).is_some());
+        assert!(problem(&account("home", "b@exa mple.com", "home-user"), &others).is_some());
+    }
 
     #[test]
     fn username_rule_blocks_protocol_characters() {
