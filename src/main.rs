@@ -412,10 +412,14 @@ fn finalize(values: &Values, config: &Config, account: Option<&accounts::Account
         Err(error) => return Err(error),
     };
     let outcome = if push {
-        working(format!("Pushing to origin/{}...", values.branch), || {
+        let pushed = working(format!("Pushing to origin/{}...", values.branch), || {
             git::push(&values.branch, values.amend, login)
-        })?;
-        format!("Done. commit -> push origin/{}", values.branch)
+        });
+        match pushed {
+            Ok(()) => format!("Done. commit -> push origin/{}", values.branch),
+            // The commit is already safe locally; say so, and show git's reason.
+            Err(error) => format!("Committed locally, but push failed: {error:#}"),
+        }
     } else {
         "Done. commit -> local only (no push)".to_string()
     };
