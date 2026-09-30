@@ -402,7 +402,7 @@ Project layout:
 ```text
 src/main.rs      Entry point, CLI flag, and the commit workflow
 src/input.rs     Menu, text and date/time editors, external editor, confirmations
-src/terminal.rs  Centered panel, drawing, mouse tracking, and terminal setup/restore
+src/screen.rs  Centered panel, drawing, mouse tracking, and terminal setup/restore
 src/mascot.rs    Mascot frames, colors, and the size check
 src/git.rs       Git subprocess calls (branch, status, add, commit, push)
 src/config.rs    Saved configuration load, save and clear

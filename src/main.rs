@@ -5,7 +5,6 @@ mod gitconfig;
 mod input;
 mod mascot;
 mod model;
-#[path = "terminal.rs"]
 mod screen;
 
 use anyhow::{anyhow, bail, Context, Result};
