@@ -10,8 +10,9 @@ use std::{
 use crate::{
     accounts::{self, Account},
     git, gitconfig,
-    model::{current_year, preview, valid_date, valid_time, Config, Values},
+    model::{current_year, valid_date, valid_time, Config, Values},
     screen,
+    utils::text::preview,
 };
 
 /// Error text for every user cancel, so `main` can tell a cancel from a failure.

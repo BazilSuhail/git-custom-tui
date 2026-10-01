@@ -123,21 +123,8 @@ pub fn first_problem(values: &Values) -> Option<&'static str> {
     }
 }
 
-/// Single-line, length-capped text for menus and summaries; newlines would break the frame.
-pub fn preview(value: &str, max: usize) -> String {
-    truncate(&value.split_whitespace().collect::<Vec<_>>().join(" "), max)
-}
-
 pub fn current_year() -> String {
     chrono::Local::now().year().to_string()
-}
-
-pub fn truncate(value: &str, max: usize) -> String {
-    if value.chars().count() > max {
-        format!("{}…", value.chars().take(max - 1).collect::<String>())
-    } else {
-        value.into()
-    }
 }
 
 /// Appends `-ml` items as a bullet body. Items are marked, in order of preference, by

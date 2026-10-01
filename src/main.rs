@@ -6,11 +6,13 @@ mod input;
 mod mascot;
 mod model;
 mod screen;
+mod utils;
 
 use anyhow::{anyhow, bail, Context, Result};
 use clap::Parser;
 use mascot::Mood;
-use model::{first_problem, initial_values, preview, Config, Values};
+use model::{first_problem, initial_values, Config, Values};
+use utils::text::preview;
 use std::io::{stdin, stdout, IsTerminal};
 
 #[derive(Parser, Debug)]
