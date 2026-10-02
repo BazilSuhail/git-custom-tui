@@ -9,7 +9,7 @@ use crate::{
 };
 
 const MENU_HINT: &str =
-    "Up/Down or W/S move  ·  Enter or click select  ·  Esc/Q quit  ·  Ctrl+C quit";
+    "Up/Down or W/S move  ·  Enter or click select  ·  Esc/Q back  ·  Ctrl+C quit";
 
 pub fn menu(
     context: &[String],
@@ -120,7 +120,7 @@ pub fn menu(
             KeyCode::Up | KeyCode::Char('w' | 'W') => *index = previous_choice(*index),
             KeyCode::Down | KeyCode::Char('s' | 'S') => *index = next_choice(*index),
             KeyCode::Enter | KeyCode::Char(' ') => return Ok(choice_name(*index).into()),
-            KeyCode::Esc | KeyCode::Char('q' | 'Q') => bail!(CANCELLED),
+            KeyCode::Esc | KeyCode::Char('q' | 'Q') => return Ok("back".into()),
             _ => {}
         }
     }

@@ -12,7 +12,8 @@ mod utils;
 use anyhow::{anyhow, bail, Context, Result};
 use clap::Parser;
 use mascot::Mood;
-use model::{first_problem, initial_values, Config, Values};
+use model::{first_problem, initial_values, Config, StartScreen, Values};
+use screens::settings;
 use utils::text::preview;
 use std::io::{stdin, stdout, IsTerminal};
 
@@ -121,18 +122,73 @@ fn run() -> Result<Vec<String>> {
         return Ok(vec![]);
     }
 
-    let branch = git::current_branch().map_err(|error| anyhow!("Not a git repository: {error:#}"))?;
-    if branch == "HEAD" {
-        bail!("HEAD is detached; check out a branch before committing");
-    }
-    let status = git::status_lines().map_err(|_| anyhow!("Not a git repository"))?;
     let mut config = config::load()?;
-    let mut values = initial_values(config.clone(), &branch);
-    let mut context = status_context(&branch, &status);
     let _terminal = screen::Guard::enter()?;
+    // Built on the first visit to the commit menu, so Settings works outside a git repository.
+    let mut commit: Option<CommitState> = None;
+    let mut showing = config.start_screen;
+    loop {
+        if showing == StartScreen::Settings {
+            showing = match settings::settings_screen(&mut config)? {
+                settings::Next::Commit => StartScreen::Main,
+                settings::Next::Accounts => {
+                    // Save before propagating any error, so a Ctrl+C after a switch keeps the snapshot.
+                    let result = screens::account::accounts_screen(&mut config);
+                    config::save(&config)?;
+                    result?;
+                    StartScreen::Settings
+                }
+                settings::Next::Quit => return Ok(vec![]),
+            };
+            continue;
+        }
+        if commit.is_none() {
+            commit = Some(CommitState::load(&config)?);
+        }
+        let state = commit.as_mut().expect("commit state was just loaded");
+        match commit_screen(&mut config, state)? {
+            Some(summary) => return Ok(summary),
+            None => showing = StartScreen::Settings,
+        }
+    }
+}
 
-    let mut index = 0;
-    let mut notice = None;
+/// The commit menu's state. It outlives visits to Settings, so typed fields are kept.
+struct CommitState {
+    branch: String,
+    values: Values,
+    context: Vec<String>,
+    index: usize,
+    notice: Option<String>,
+}
+
+impl CommitState {
+    fn load(config: &Config) -> Result<Self> {
+        let branch =
+            git::current_branch().map_err(|error| anyhow!("Not a git repository: {error:#}"))?;
+        if branch == "HEAD" {
+            bail!("HEAD is detached; check out a branch before committing");
+        }
+        let status = git::status_lines().map_err(|_| anyhow!("Not a git repository"))?;
+        Ok(Self {
+            values: initial_values(config.clone(), &branch),
+            context: status_context(&branch, &status),
+            branch,
+            index: 0,
+            notice: None,
+        })
+    }
+}
+
+/// Runs the commit menu. Some(summary) ends gct; None goes back to Settings.
+fn commit_screen(config: &mut Config, state: &mut CommitState) -> Result<Option<Vec<String>>> {
+    let CommitState {
+        branch,
+        values,
+        context,
+        index,
+        notice,
+    } = state;
     loop {
         screen::set_mood(if notice.is_some() {
             Mood::Error
@@ -144,28 +200,23 @@ fn run() -> Result<Vec<String>> {
             .clone()
             .unwrap_or_else(|| "git default".into());
         screen::set_subtitle(false);
-        let choice = screens::menu::menu(
-            &context,
-            &values,
-            notice.take().as_deref(),
-            &mut index,
-            &active,
-        );
+        let choice =
+            screens::menu::menu(context, values, notice.take().as_deref(), index, &active);
         screen::set_subtitle(true);
-        let choice = choice?;
-        match choice.as_str() {
+        match choice?.as_str() {
+            "back" => return Ok(None),
             "account" => {
                 match screens::account::pick_account(&config.accounts, config.active_account.as_deref())? {
                     Some(screens::account::Pick::Account(label)) => {
-                        if let Err(error) = accounts::activate(&mut config, &label) {
-                            notice = Some(error.to_string());
+                        if let Err(error) = accounts::activate(config, &label) {
+                            *notice = Some(error.to_string());
                         } else {
-                            config::save(&config)?;
+                            config::save(config)?;
                         }
                     }
                     Some(screens::account::Pick::GitDefault) => {
-                        accounts::deactivate(&mut config)?;
-                        config::save(&config)?;
+                        accounts::deactivate(config)?;
+                        config::save(config)?;
                     }
                     None => {}
                 }
@@ -179,20 +230,20 @@ fn run() -> Result<Vec<String>> {
             "editor" => match input::external_editor(&values.message) {
                 Ok(message) => values.message = message,
                 Err(error) if input::is_cancel(&error) => {}
-                Err(error) => notice = Some(error.to_string()),
+                Err(error) => *notice = Some(error.to_string()),
             },
-            "options" => input::options(&mut values)?,
+            "options" => input::options(values)?,
             "history" => input::history()?,
             "tree" => {
                 input::working_tree()?;
                 // Files may have changed since startup, so refresh the header too.
                 if let Ok(status) = git::status_lines() {
-                    context = status_context(&branch, &status);
+                    *context = status_context(branch, &status);
                 }
             }
-            "finalize" => match finalize(&values, &config, active_account(&config))? {
-                Step::Stay(message) => notice = message,
-                Step::Finish(summary) => return Ok(summary),
+            "finalize" => match finalize(values, config, active_account(config))? {
+                Step::Stay(message) => *notice = message,
+                Step::Finish(summary) => return Ok(Some(summary)),
             },
             _ => unreachable!(),
         }
