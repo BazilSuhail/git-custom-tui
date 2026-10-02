@@ -1,6 +1,15 @@
 use chrono::Datelike;
 use serde::{Deserialize, Serialize};
 
+/// The screen gct opens on. Settings is the default, so new users see it first.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum StartScreen {
+    #[default]
+    Settings,
+    Main,
+}
+
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct Config {
     pub last_date: String,
@@ -12,6 +21,8 @@ pub struct Config {
     pub active_account: Option<String>,
     #[serde(default)]
     pub original: Option<crate::accounts::Original>,
+    #[serde(default)]
+    pub start_screen: StartScreen,
 }
 
 #[derive(Clone, Debug)]
@@ -179,7 +190,18 @@ fn split_compact(list: &str) -> Vec<&str> {
 
 #[cfg(test)]
 mod tests {
-    use super::with_bullets;
+    use super::{with_bullets, Config, StartScreen};
+
+    #[test]
+    fn start_screen_defaults_to_settings_and_survives_old_files() {
+        // A config written before the setting existed has no start_screen key.
+        let old: Config = serde_json::from_str(r#"{"last_date":"","last_branch":"","last_message":""}"#).unwrap();
+        assert_eq!(old.start_screen, StartScreen::Settings);
+        let saved = serde_json::to_string(&Config { start_screen: StartScreen::Main, ..old }).unwrap();
+        assert!(saved.contains(r#""start_screen":"main""#));
+        let back: Config = serde_json::from_str(&saved).unwrap();
+        assert_eq!(back.start_screen, StartScreen::Main);
+    }
 
     #[test]
     fn bullets() {
