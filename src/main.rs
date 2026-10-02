@@ -6,6 +6,7 @@ mod input;
 mod mascot;
 mod model;
 mod screen;
+mod screens;
 mod utils;
 
 use anyhow::{anyhow, bail, Context, Result};
@@ -114,7 +115,7 @@ fn run() -> Result<Vec<String>> {
         let _terminal = screen::Guard::enter()?;
         let mut config = config::load()?;
         // Save before propagating any error, so a Ctrl+C after a switch keeps the snapshot.
-        let result = input::accounts_screen(&mut config);
+        let result = screens::account::accounts_screen(&mut config);
         config::save(&config)?;
         result?;
         return Ok(vec![]);
@@ -143,7 +144,7 @@ fn run() -> Result<Vec<String>> {
             .clone()
             .unwrap_or_else(|| "git default".into());
         screen::set_subtitle(false);
-        let choice = input::menu(
+        let choice = screens::menu::menu(
             &context,
             &values,
             notice.take().as_deref(),
@@ -154,15 +155,15 @@ fn run() -> Result<Vec<String>> {
         let choice = choice?;
         match choice.as_str() {
             "account" => {
-                match input::pick_account(&config.accounts, config.active_account.as_deref())? {
-                    Some(input::Pick::Account(label)) => {
+                match screens::account::pick_account(&config.accounts, config.active_account.as_deref())? {
+                    Some(screens::account::Pick::Account(label)) => {
                         if let Err(error) = accounts::activate(&mut config, &label) {
                             notice = Some(error.to_string());
                         } else {
                             config::save(&config)?;
                         }
                     }
-                    Some(input::Pick::GitDefault) => {
+                    Some(screens::account::Pick::GitDefault) => {
                         accounts::deactivate(&mut config)?;
                         config::save(&config)?;
                     }
