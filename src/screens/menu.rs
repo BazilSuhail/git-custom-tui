@@ -15,8 +15,8 @@ const MENU_HINT: &str =
 const SEPARATOR: &str = "-";
 
 /// Rows in display order. Each name is the value `menu` returns for that row.
-const ROWS: [&str; 11] = [
-    "date", "time", "branch", "message", "editor", "options", "history", "tree", "account",
+const ROWS: [&str; 12] = [
+    "date", "time", "branch", "message", "editor", "options", "history", "tree", "diff", "account",
     SEPARATOR, "finalize",
 ];
 
@@ -122,6 +122,7 @@ fn label(name: &str, values: &Values, message: &str, mode: &str, active: &str) -
         "options" => format!("Edit options  : {mode}"),
         "history" => "View history".into(),
         "tree" => "View working tree".into(),
+        "diff" => "View diff (what the commit includes)".into(),
         "account" => format!("Account: {active}"),
         SEPARATOR => "------------".into(),
         _ => "Finalize & commit".into(),

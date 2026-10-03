@@ -223,7 +223,15 @@ fn commit_screen(config: &mut Config, state: &mut CommitState) -> Result<Option<
             }
             "date" => values.date = input::masked("Commit date (YYYY-MM-DD):", &values.date, true)?,
             "time" => values.time = input::masked("Commit time (HH:MM:SS):", &values.time, false)?,
-            "branch" => values.branch = input::read_line("Branch to push:", &values.branch, false)?,
+            "branch" => match screens::branch::pick_branch(&values.branch) {
+                Ok(screens::branch::BranchPick::Branch(name)) => values.branch = name,
+                Ok(screens::branch::BranchPick::Type) => {
+                    values.branch = input::read_line("Branch to push:", &values.branch, false)?
+                }
+                Ok(screens::branch::BranchPick::Cancel) => {}
+                Err(error) if input::is_cancel(&error) => return Err(error),
+                Err(error) => *notice = Some(error.to_string()),
+            },
             "message" => {
                 values.message = input::read_line("Commit message:", &values.message, true)?
             }
@@ -232,6 +240,7 @@ fn commit_screen(config: &mut Config, state: &mut CommitState) -> Result<Option<
                 Err(error) if input::is_cancel(&error) => {}
                 Err(error) => *notice = Some(error.to_string()),
             },
+            "diff" => screens::diff::diff_screen()?,
             "options" => input::options(values)?,
             "history" => input::history()?,
             "tree" => {

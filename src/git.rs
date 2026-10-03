@@ -168,3 +168,38 @@ pub fn upstream(branch: &str) -> Result<Option<String>> {
     let out = run(&["for-each-ref", "--format=%(upstream:short)", &refname])?;
     Ok(if out.is_empty() { None } else { Some(out) })
 }
+
+/// Git's well-known empty tree, the base for a repository with no commits yet.
+const EMPTY_TREE: &str = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
+
+/// What the next commit will include: the diff against HEAD, with untracked files listed first.
+/// `git add .` stages untracked files too, so they belong in the preview.
+pub fn pending_changes() -> Result<Vec<String>> {
+    let base = if run(&["rev-parse", "--verify", "-q", "HEAD"]).is_ok() {
+        "HEAD"
+    } else {
+        EMPTY_TREE
+    };
+    let diff = run(&["diff", "--no-color", "--no-ext-diff", base])?;
+    let untracked = run(&["ls-files", "--others", "--exclude-standard"])?;
+    let mut lines: Vec<String> = untracked
+        .lines()
+        .map(|path| format!("new file (untracked): {path}"))
+        .collect();
+    if !lines.is_empty() && !diff.is_empty() {
+        lines.push(String::new());
+    }
+    lines.extend(diff.lines().map(str::to_owned));
+    Ok(lines)
+}
+
+/// Local branch names, for the branch picker.
+pub fn local_branches() -> Result<Vec<String>> {
+    let out = run(&["for-each-ref", "--format=%(refname:short)", "refs/heads"])?;
+    Ok(out
+        .lines()
+        .map(str::trim)
+        .filter(|b| !b.is_empty())
+        .map(str::to_owned)
+        .collect())
+}
