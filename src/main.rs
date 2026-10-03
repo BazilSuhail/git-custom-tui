@@ -241,6 +241,12 @@ fn commit_screen(config: &mut Config, state: &mut CommitState) -> Result<Option<
                 Err(error) => *notice = Some(error.to_string()),
             },
             "diff" => screens::diff::diff_screen()?,
+            "presets" => {
+                if let Some(preset) = screens::presets::presets_screen(config, values)? {
+                    values.branch = preset.branch;
+                    values.message = preset.message;
+                }
+            }
             "options" => input::options(values)?,
             "history" => input::history()?,
             "tree" => {

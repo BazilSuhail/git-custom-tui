@@ -15,9 +15,9 @@ const MENU_HINT: &str =
 const SEPARATOR: &str = "-";
 
 /// Rows in display order. Each name is the value `menu` returns for that row.
-const ROWS: [&str; 12] = [
-    "date", "time", "branch", "message", "editor", "options", "history", "tree", "diff", "account",
-    SEPARATOR, "finalize",
+const ROWS: [&str; 13] = [
+    "date", "time", "branch", "message", "editor", "options", "presets", "history", "tree", "diff",
+    "account", SEPARATOR, "finalize",
 ];
 
 /// Shows the commit menu and returns the name of the row the user picked, or "back" for Esc/Q.
@@ -120,6 +120,7 @@ fn label(name: &str, values: &Values, message: &str, mode: &str, active: &str) -
         "message" => format!("Edit message  : {message}"),
         "editor" => format!("Edit msg (editor): {message}"),
         "options" => format!("Edit options  : {mode}"),
+        "presets" => "Presets (saved branch and message)".into(),
         "history" => "View history".into(),
         "tree" => "View working tree".into(),
         "diff" => "View diff (what the commit includes)".into(),

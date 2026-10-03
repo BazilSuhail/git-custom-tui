@@ -10,6 +10,17 @@ pub enum StartScreen {
     Main,
 }
 
+/// A saved branch and message, applied from the presets screen.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Preset {
+    pub name: String,
+    pub branch: String,
+    pub message: String,
+}
+
+/// Most presets kept, so the config and the list stay small.
+pub const MAX_PRESETS: usize = 50;
+
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct Config {
     pub last_date: String,
@@ -23,6 +34,35 @@ pub struct Config {
     pub original: Option<crate::accounts::Original>,
     #[serde(default)]
     pub start_screen: StartScreen,
+    #[serde(default)]
+    pub presets: Vec<Preset>,
+}
+
+/// First problem with a new preset, or None when it can be saved.
+pub fn preset_problem(
+    name: &str,
+    branch: &str,
+    message: &str,
+    existing: &[Preset],
+) -> Option<&'static str> {
+    let name = name.trim();
+    if name.is_empty() {
+        Some("Name the preset")
+    } else if name.chars().count() > 40 {
+        Some("Keep the preset name to 40 characters")
+    } else if existing.iter().any(|p| p.name.eq_ignore_ascii_case(name)) {
+        Some("A preset with that name already exists")
+    } else if existing.len() >= MAX_PRESETS {
+        Some("Delete a preset before saving another")
+    } else if branch.trim().is_empty() {
+        Some("Choose a branch before saving a preset")
+    } else if branch.trim().starts_with('-') {
+        Some("Branch names cannot start with '-'")
+    } else if message.trim().is_empty() {
+        Some("Write a commit message before saving a preset")
+    } else {
+        None
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -62,7 +102,10 @@ pub fn valid_date(value: &str) -> bool {
         return false;
     }
     // str::parse accepts a leading '+', which git would then reject after staging.
-    if !parts.iter().all(|part| part.bytes().all(|b| b.is_ascii_digit())) {
+    if !parts
+        .iter()
+        .all(|part| part.bytes().all(|b| b.is_ascii_digit()))
+    {
         return false;
     }
     let Ok(year) = parts[0].parse::<i32>() else {
@@ -190,14 +233,38 @@ fn split_compact(list: &str) -> Vec<&str> {
 
 #[cfg(test)]
 mod tests {
-    use super::{with_bullets, Config, StartScreen};
+    use super::{preset_problem, with_bullets, Config, Preset, StartScreen};
+
+    #[test]
+    fn preset_rules_block_bad_or_duplicate_presets() {
+        let saved = [Preset {
+            name: "Work".into(),
+            branch: "main".into(),
+            message: "m".into(),
+        }];
+        assert_eq!(preset_problem("Home", "main", "msg", &saved), None);
+        assert!(preset_problem("  ", "main", "msg", &saved).is_some());
+        assert!(
+            preset_problem("work", "main", "msg", &saved).is_some(),
+            "names are case-insensitive"
+        );
+        assert!(preset_problem("Home", "", "msg", &saved).is_some());
+        assert!(preset_problem("Home", "--mirror", "msg", &saved).is_some());
+        assert!(preset_problem("Home", "main", " ", &saved).is_some());
+        assert!(preset_problem(&"x".repeat(41), "main", "msg", &saved).is_some());
+    }
 
     #[test]
     fn start_screen_defaults_to_settings_and_survives_old_files() {
         // A config written before the setting existed has no start_screen key.
-        let old: Config = serde_json::from_str(r#"{"last_date":"","last_branch":"","last_message":""}"#).unwrap();
+        let old: Config =
+            serde_json::from_str(r#"{"last_date":"","last_branch":"","last_message":""}"#).unwrap();
         assert_eq!(old.start_screen, StartScreen::Settings);
-        let saved = serde_json::to_string(&Config { start_screen: StartScreen::Main, ..old }).unwrap();
+        let saved = serde_json::to_string(&Config {
+            start_screen: StartScreen::Main,
+            ..old
+        })
+        .unwrap();
         assert!(saved.contains(r#""start_screen":"main""#));
         let back: Config = serde_json::from_str(&saved).unwrap();
         assert_eq!(back.start_screen, StartScreen::Main);
