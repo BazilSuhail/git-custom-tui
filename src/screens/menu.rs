@@ -1,4 +1,4 @@
-use anyhow::{bail, Result};
+use anyhow::Result;
 use crossterm::event::KeyCode;
 
 use crate::{
@@ -11,6 +11,16 @@ use crate::{
 const MENU_HINT: &str =
     "Up/Down or W/S move  ·  Enter or click select  ·  Esc/Q back  ·  Ctrl+C quit";
 
+/// Separator row. It is drawn but never selected.
+const SEPARATOR: &str = "-";
+
+/// Rows in display order. Each name is the value `menu` returns for that row.
+const ROWS: [&str; 11] = [
+    "date", "time", "branch", "message", "editor", "options", "history", "tree", "account",
+    SEPARATOR, "finalize",
+];
+
+/// Shows the commit menu and returns the name of the row the user picked, or "back" for Esc/Q.
 pub fn menu(
     context: &[String],
     values: &Values,
@@ -29,40 +39,10 @@ pub fn menu(
     } else {
         preview(&values.message, 40)
     };
-    let choices = [
-        format!(
-            "Edit date     : {}",
-            if values.date.is_empty() {
-                "[not set]"
-            } else {
-                &values.date
-            }
-        ),
-        format!(
-            "Edit time     : {}",
-            if values.time.is_empty() {
-                "[not set]"
-            } else {
-                &values.time
-            }
-        ),
-        format!(
-            "Edit branch   : {}",
-            if values.branch.is_empty() {
-                "[not set]"
-            } else {
-                &values.branch
-            }
-        ),
-        format!("Edit message  : {message}"),
-        format!("Edit msg (editor): {message}"),
-        format!("Edit options  : {mode}"),
-        "View history".into(),
-        "View working tree".into(),
-        format!("Account: {active}"),
-        "------------".into(),
-        "Finalize & commit".into(),
-    ];
+    let labels: Vec<String> = ROWS
+        .iter()
+        .map(|name| label(name, values, &message, mode, active))
+        .collect();
     let ready = [
         !values.date.is_empty(),
         !values.time.is_empty(),
@@ -78,11 +58,11 @@ pub fn menu(
         body.push(screen::accent(format!(
             "MISSION CONTROL  [{ready}/4 FIELDS READY]"
         )));
-        for (position, choice) in choices.iter().enumerate() {
-            body.push(if position == SEPARATOR {
+        for (position, text) in labels.iter().enumerate() {
+            body.push(if ROWS[position] == SEPARATOR {
                 screen::muted("  ------------")
             } else {
-                styled_menu_line(position == *index, choice)
+                styled_menu_line(position == *index, text)
             });
         }
         if let Some(notice) = notice {
@@ -102,44 +82,64 @@ pub fn menu(
                 return Ok("tree".into())
             }
             Some(Input::Click(line)) => {
-                let line = line + offset;
-                // Choices start after the context, a blank line and the title.
-                match line.checked_sub(context.len() + 2) {
-                    Some(position) if position < choices.len() && position != SEPARATOR => {
+                // Rows start after the context, a blank line and the title.
+                match (line + offset).checked_sub(context.len() + 2) {
+                    Some(position) if position < ROWS.len() && ROWS[position] != SEPARATOR => {
                         *index = position;
-                        return Ok(choice_name(position).into());
+                        return Ok(ROWS[position].into());
                     }
                     _ => continue,
                 }
             }
         };
         if is_interrupt(&key) {
-            bail!(CANCELLED);
+            anyhow::bail!(CANCELLED);
         }
         match key.code {
-            KeyCode::Up | KeyCode::Char('w' | 'W') => *index = previous_choice(*index),
-            KeyCode::Down | KeyCode::Char('s' | 'S') => *index = next_choice(*index),
-            KeyCode::Enter | KeyCode::Char(' ') => return Ok(choice_name(*index).into()),
+            KeyCode::Up | KeyCode::Char('w' | 'W') => *index = step(*index, false),
+            KeyCode::Down | KeyCode::Char('s' | 'S') => *index = step(*index, true),
+            KeyCode::Enter | KeyCode::Char(' ') => return Ok(ROWS[*index].into()),
             KeyCode::Esc | KeyCode::Char('q' | 'Q') => return Ok("back".into()),
             _ => {}
         }
     }
 }
 
-const SEPARATOR: usize = 9;
+fn label(name: &str, values: &Values, message: &str, mode: &str, active: &str) -> String {
+    let or_unset = |value: &str| {
+        if value.is_empty() {
+            "[not set]".to_string()
+        } else {
+            value.to_string()
+        }
+    };
+    match name {
+        "date" => format!("Edit date     : {}", or_unset(&values.date)),
+        "time" => format!("Edit time     : {}", or_unset(&values.time)),
+        "branch" => format!("Edit branch   : {}", or_unset(&values.branch)),
+        "message" => format!("Edit message  : {message}"),
+        "editor" => format!("Edit msg (editor): {message}"),
+        "options" => format!("Edit options  : {mode}"),
+        "history" => "View history".into(),
+        "tree" => "View working tree".into(),
+        "account" => format!("Account: {active}"),
+        SEPARATOR => "------------".into(),
+        _ => "Finalize & commit".into(),
+    }
+}
 
-fn choice_name(index: usize) -> &'static str {
-    match index {
-        0 => "date",
-        1 => "time",
-        2 => "branch",
-        3 => "message",
-        4 => "editor",
-        5 => "options",
-        6 => "history",
-        7 => "tree",
-        8 => "account",
-        _ => "finalize",
+/// The next selectable row in one direction, skipping separators and wrapping around.
+fn step(index: usize, forward: bool) -> usize {
+    let mut next = index;
+    loop {
+        next = if forward {
+            (next + 1) % ROWS.len()
+        } else {
+            (next + ROWS.len() - 1) % ROWS.len()
+        };
+        if ROWS[next] != SEPARATOR || next == index {
+            return next;
+        }
     }
 }
 
@@ -151,19 +151,33 @@ pub fn styled_menu_line(active: bool, text: &str) -> String {
     }
 }
 
-/// Menu rows 0-5 are the fields, 6 History, 7 Working tree, 8 Account, 9 a separator, 10 Finalize.
-fn previous_choice(index: usize) -> usize {
-    match index {
-        0 => 10,
-        9 | 10 => 8,
-        _ => index - 1,
-    }
-}
+#[cfg(test)]
+mod tests {
+    use super::*;
 
-fn next_choice(index: usize) -> usize {
-    match index {
-        8 => 10,
-        10 => 0,
-        _ => index + 1,
+    #[test]
+    fn navigation_skips_the_separator_and_wraps() {
+        let finalize = ROWS.len() - 1;
+        assert_eq!(
+            step(0, false),
+            finalize,
+            "up from the first row wraps to finalize"
+        );
+        assert_eq!(
+            step(finalize, true),
+            0,
+            "down from finalize wraps to the first row"
+        );
+        let account = ROWS.iter().position(|row| *row == "account").unwrap();
+        assert_eq!(
+            step(account, true),
+            finalize,
+            "down from account skips the separator"
+        );
+        assert_eq!(
+            step(finalize, false),
+            account,
+            "up from finalize skips the separator"
+        );
     }
 }

@@ -16,8 +16,6 @@ use crate::{
 /// Error text for every user cancel, so `main` can tell a cancel from a failure.
 pub const CANCELLED: &str = "Cancelled";
 
-const TREE_HINT: &str =
-    "Up/Down or W/S scroll  ·  PgUp/PgDn  ·  Home/End  ·  Esc/Q back  ·  Ctrl+C quit";
 const CONFIRM_HINT: &str = "Y yes  ·  N no  ·  Enter default  ·  Ctrl+C quit";
 const LINE_HINT: &str = "Enter save  ·  Esc cancel  ·  Ctrl+C quit";
 const MESSAGE_HINT: &str = "Enter new line  ·  Ctrl+S save  ·  Esc cancel  ·  Ctrl+C quit";
@@ -93,30 +91,7 @@ pub fn working_tree() -> Result<()> {
             rows.len()
         ))
     };
-    let mut offset = 0usize;
-    loop {
-        // The title sits above the list.
-        let visible = screen::body_rows().saturating_sub(1);
-        offset = offset.min(rows.len().saturating_sub(visible));
-        let mut body = vec![title.clone()];
-        body.extend(rows.iter().skip(offset).take(visible).cloned());
-        screen::draw(&body, TREE_HINT, None)?;
-
-        let Some(key) = read_key()? else { continue };
-        if is_interrupt(&key) {
-            bail!(CANCELLED);
-        }
-        match key.code {
-            KeyCode::Up | KeyCode::Char('w' | 'W') => offset = offset.saturating_sub(1),
-            KeyCode::Down | KeyCode::Char('s' | 'S') => offset = offset.saturating_add(1),
-            KeyCode::PageUp => offset = offset.saturating_sub(visible),
-            KeyCode::PageDown => offset = offset.saturating_add(visible),
-            KeyCode::Home => offset = 0,
-            KeyCode::End => offset = usize::MAX,
-            KeyCode::Esc | KeyCode::Char('q' | 'Q') => return Ok(()),
-            _ => {}
-        }
-    }
+    crate::screens::viewer::scroll(title, &rows)
 }
 
 /// Read-only history: recent commits and remote branches, one tab each. Load errors show as text.
