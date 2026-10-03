@@ -49,10 +49,11 @@ The optimized binary is written to `target/release/gct` (`target\release\gct.exe
 ## Quick start
 
 1. Open a terminal in a Git repository that has changes to commit.
-2. Run `gct`.
-3. Set the date, time, branch and message from the menu. Use `Enter` on each row.
-4. Choose **Finalize & commit**.
-5. Confirm the summary, then answer the push question.
+2. Run `gct`. It opens on the Settings screen (see [Settings](#settings)).
+3. Choose **Commit menu**.
+4. Set the date, time, branch and message from the menu. Use `Enter` on each row.
+5. Choose **Finalize & commit**.
+6. Confirm the summary, then answer the push question.
 
 To save several Git accounts and switch between them, run `gct --account`. See [Accounts](#accounts).
 
@@ -184,6 +185,25 @@ Email comes from your public GitHub email when there is one. Otherwise `gct` use
 
 ## Usage
 
+### Settings
+
+`gct` opens on the Settings screen. It has three rows:
+
+| Row | What it does |
+|-----|--------------|
+| Open on startup | Switches the screen `gct` opens on, between **Settings** (the default) and **Commit menu**. The choice is saved at once. |
+| Accounts | Opens the account screen (see [Accounts](#accounts)). |
+| Commit menu | Opens the commit menu. |
+
+| Key | Action |
+|-----|--------|
+| Up / Down, `w` / `s` (any case) | Move the selection |
+| Enter / Space | Open the row, or toggle the startup screen |
+| Esc / `q` (any case) | Quit |
+| Ctrl+C | Quit |
+
+Starting `gct` with a commit flag (see [Commit without the TUI](#commit-without-the-tui)) or with `gct --account` skips this screen.
+
 ### Main menu
 
 The screen shows a header with the mascot, the branch and the working-tree status (first three `git status --short` lines, plus a count of the rest). This status is read when `gct` starts and refreshes after you open **View working tree**. Click the working-tree lines to open the full list.
@@ -207,7 +227,7 @@ The menu shows `MISSION CONTROL [n/4 FIELDS READY]` and these rows:
 | --- | --- |
 | Up / Down, `w` / `s` (any case) | Move the selection (the separator row is skipped) |
 | Enter / Space, or a mouse click | Open the selected row |
-| Esc / `q` (any case) | Quit |
+| Esc / `q` (any case) | Back to Settings |
 | Ctrl+C | Quit |
 
 If you try to finalize with a missing or invalid field, the menu stays open and shows the problem in red: `Please set a valid date`, `Please set a valid time (HH:MM:SS)`, `Please choose a branch`, or `Please write a commit message`.
@@ -359,7 +379,8 @@ gct
 | `could not read <path>` / `could not write <path>` / `could not create <path>` | A file-system error on the config file or its folder. Check permissions. |
 | `invalid config file <path>` | The config file is not valid JSON for `gct`. Run `gct --clear-config`. |
 | `could not enable terminal raw mode` / `could not enter terminal UI` | The terminal does not support the required mode. |
-| `Cancelled.` (exit code 130) | You pressed Ctrl+C, or Esc / `q` in the main menu. Nothing was committed by this action. |
+| `Cancelled.` (exit code 130) | You pressed Ctrl+C. Nothing was committed by this action. |
+| `Not a git repository` after choosing **Commit menu** | The commit menu checks the repository when you open it, so `gct` exits with this error. Settings still works outside a repository. |
 
 ## FAQ
 
