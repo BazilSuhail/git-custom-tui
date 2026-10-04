@@ -1,0 +1,31 @@
+use anyhow::Result;
+
+use crate::{screen, screens::viewer};
+
+/// Keys for every screen, shown from Settings. Kept as plain text so it reads well in any terminal.
+const HELP: &[&str] = &[
+    "SETTINGS",
+    "  Up/Down or W/S    move          Enter    open row or toggle startup screen",
+    "  Esc or Q          quit          Ctrl+C   quit",
+    "",
+    "COMMIT MENU",
+    "  Up/Down or W/S    move          Enter    open the selected row",
+    "  Esc or Q          back to Settings",
+    "  Date, time        mask: digits type, arrows move, Enter saves, Esc cancels",
+    "  Branch            picker of local branches, or type a name",
+    "  Message           Enter adds a line, Ctrl+S saves; the editor row opens $VISUAL or $EDITOR",
+    "  Presets           A saves branch and message, Enter applies, D deletes",
+    "  Diff              what the next commit includes, against HEAD, untracked files first",
+    "  Finalize          shows a summary, then commits and optionally pushes",
+    "",
+    "CONFIRMATIONS",
+    "  Y yes   N no   Enter takes the default   Ctrl+C quits",
+    "",
+    "Every list screen scrolls with Up/Down, PgUp/PgDn, Home and End.",
+];
+
+/// Shows the key guide until the user leaves it.
+pub fn help_screen() -> Result<()> {
+    let rows: Vec<String> = HELP.iter().map(|line| (*line).to_string()).collect();
+    viewer::scroll(screen::accent("HELP"), &rows)
+}

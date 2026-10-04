@@ -6,7 +6,7 @@ use crate::{
     input::{is_interrupt, read_key, CANCELLED},
     model::{Config, StartScreen},
     screen,
-    screens::menu::styled_menu_line,
+    screens::{help::help_screen, menu::styled_menu_line},
 };
 
 const SETTINGS_HINT: &str = "Up/Down or W/S move  ·  Enter select  ·  Esc/Q quit  ·  Ctrl+C quit";
@@ -30,6 +30,7 @@ pub fn settings_screen(config: &mut Config) -> Result<Next> {
             format!("Open on startup : {startup}"),
             "Accounts".to_string(),
             "Commit menu".to_string(),
+            "Help".to_string(),
         ];
         let mut body = vec![screen::accent("SETTINGS"), String::new()];
         body.extend(
@@ -55,7 +56,8 @@ pub fn settings_screen(config: &mut Config) -> Result<Next> {
                     config::save(config)?;
                 }
                 1 => return Ok(Next::Accounts),
-                _ => return Ok(Next::Commit),
+                2 => return Ok(Next::Commit),
+                _ => help_screen()?,
             },
             KeyCode::Esc | KeyCode::Char('q' | 'Q') => return Ok(Next::Quit),
             _ => {}
