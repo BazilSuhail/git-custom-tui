@@ -16,6 +16,7 @@ const HELP: &[&str] = &[
     "  Message           Enter adds a line, Ctrl+S saves; the editor row opens $VISUAL or $EDITOR",
     "  Presets           A saves branch and message, Enter applies, D deletes",
     "  Diff              what the next commit includes, against HEAD, untracked files first",
+    "  Undo              undoes the last commit if it is not pushed; changes stay staged",
     "  Finalize          shows a summary, then commits and optionally pushes",
     "",
     "CONFIRMATIONS",

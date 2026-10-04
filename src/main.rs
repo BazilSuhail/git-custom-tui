@@ -153,6 +153,34 @@ fn run() -> Result<Vec<String>> {
     }
 }
 
+/// Undoes the last commit after a confirm. Returns the notice to show, or None when declined.
+fn undo_last(values: &mut Values) -> Result<Option<String>> {
+    if let Some(reason) = git::undo_blocker()? {
+        return Ok(Some(reason));
+    }
+    let Some(last) = git::recent_commits(1)?.into_iter().next() else {
+        return Ok(Some("There is no commit to undo".into()));
+    };
+    let context = [
+        format!("Undo {}  {}?", last.hash, last.subject),
+        "Its changes stay staged for the next commit.".into(),
+    ];
+    if !input::confirm(&context, "Undo it", false)? {
+        return Ok(None);
+    }
+    let message = git::undo_last_commit()?;
+    // Restore the message only into an empty field, so text the user typed is never lost.
+    let restored = values.message.trim().is_empty();
+    if restored {
+        values.message = message;
+    }
+    Ok(Some(format!(
+        "Undid {}. Changes are staged{}.",
+        last.hash,
+        if restored { "; its message is restored" } else { "" }
+    )))
+}
+
 /// The commit menu's state. It outlives visits to Settings, so typed fields are kept.
 struct CommitState {
     branch: String,
@@ -241,6 +269,11 @@ fn commit_screen(config: &mut Config, state: &mut CommitState) -> Result<Option<
                 Err(error) => *notice = Some(error.to_string()),
             },
             "diff" => screens::diff::diff_screen()?,
+            "undo" => match undo_last(values) {
+                Ok(message) => *notice = message,
+                Err(error) if input::is_cancel(&error) => return Err(error),
+                Err(error) => *notice = Some(error.to_string()),
+            },
             "presets" => {
                 if let Some(preset) = screens::presets::presets_screen(config, values)? {
                     values.branch = preset.branch;

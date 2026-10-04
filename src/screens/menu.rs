@@ -15,9 +15,9 @@ const MENU_HINT: &str =
 const SEPARATOR: &str = "-";
 
 /// Rows in display order. Each name is the value `menu` returns for that row.
-const ROWS: [&str; 13] = [
+const ROWS: [&str; 14] = [
     "date", "time", "branch", "message", "editor", "options", "presets", "history", "tree", "diff",
-    "account", SEPARATOR, "finalize",
+    "account", SEPARATOR, "undo", "finalize",
 ];
 
 /// Shows the commit menu and returns the name of the row the user picked, or "back" for Esc/Q.
@@ -121,6 +121,7 @@ fn label(name: &str, values: &Values, message: &str, mode: &str, active: &str) -
         "editor" => format!("Edit msg (editor): {message}"),
         "options" => format!("Edit options  : {mode}"),
         "presets" => "Presets (saved branch and message)".into(),
+        "undo" => "Undo last commit (if not pushed)".into(),
         "history" => "View history".into(),
         "tree" => "View working tree".into(),
         "diff" => "View diff (what the commit includes)".into(),
@@ -159,27 +160,26 @@ mod tests {
 
     #[test]
     fn navigation_skips_the_separator_and_wraps() {
-        let finalize = ROWS.len() - 1;
+        let at = |name: &str| ROWS.iter().position(|row| *row == name).unwrap();
         assert_eq!(
             step(0, false),
-            finalize,
-            "up from the first row wraps to finalize"
+            at("finalize"),
+            "up from the first row wraps to the last"
         );
         assert_eq!(
-            step(finalize, true),
+            step(at("finalize"), true),
             0,
-            "down from finalize wraps to the first row"
+            "down from the last row wraps to the first"
         );
-        let account = ROWS.iter().position(|row| *row == "account").unwrap();
         assert_eq!(
-            step(account, true),
-            finalize,
+            step(at("account"), true),
+            at("undo"),
             "down from account skips the separator"
         );
         assert_eq!(
-            step(finalize, false),
-            account,
-            "up from finalize skips the separator"
+            step(at("undo"), false),
+            at("account"),
+            "up from undo skips the separator"
         );
     }
 }

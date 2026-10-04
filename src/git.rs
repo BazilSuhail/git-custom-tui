@@ -203,3 +203,32 @@ pub fn local_branches() -> Result<Vec<String>> {
         .map(str::to_owned)
         .collect())
 }
+
+/// Why the last commit cannot be undone, or None when it can. Every check happens here,
+/// so no caller can skip one.
+pub fn undo_blocker() -> Result<Option<String>> {
+    if current_branch()? == "HEAD" {
+        return Ok(Some("Undo needs a branch; HEAD is detached".into()));
+    }
+    if run(&["rev-parse", "--verify", "-q", "HEAD"]).is_err() {
+        return Ok(Some("There is no commit to undo".into()));
+    }
+    if run(&["rev-parse", "--verify", "-q", "HEAD~1"]).is_err() {
+        return Ok(Some("The first commit cannot be undone here".into()));
+    }
+    if run(&["rev-parse", "--verify", "-q", "MERGE_HEAD"]).is_ok() {
+        return Ok(Some("Finish or abort the merge before undoing".into()));
+    }
+    // Undoing a pushed commit would leave the remote and local history out of step.
+    if !run(&["branch", "-r", "--contains", "HEAD", "--format=%(refname)"])?.is_empty() {
+        return Ok(Some("This commit is already on the remote; it cannot be undone here".into()));
+    }
+    Ok(None)
+}
+
+/// Removes the last commit and keeps its changes staged. Returns the commit's message.
+pub fn undo_last_commit() -> Result<String> {
+    let message = run(&["log", "-1", "--format=%B"])?;
+    run(&["reset", "--soft", "HEAD~1"])?;
+    Ok(message)
+}
