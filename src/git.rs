@@ -191,8 +191,10 @@ pub fn pending_changes() -> Result<Vec<String>> {
     } else {
         empty_tree()?
     };
-    let diff = run(&["diff", "--no-color", "--no-ext-diff", &base])?;
-    let untracked = run(&["ls-files", "--others", "--exclude-standard"])?;
+    // `git add .` stages only the current directory, so the preview is limited to it too.
+    let diff = run(&["diff", "--no-color", "--no-ext-diff", &base, "--", "."])?;
+    // core.quotepath=off keeps non-ASCII file names readable instead of quoted.
+    let untracked = run(&["-c", "core.quotepath=off", "ls-files", "--others", "--exclude-standard"])?;
     let mut lines: Vec<String> = untracked
         .lines()
         .map(|path| format!("new file (untracked): {path}"))
