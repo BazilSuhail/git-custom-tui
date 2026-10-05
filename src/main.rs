@@ -127,15 +127,20 @@ fn run() -> Result<Vec<String>> {
     // Built on the first visit to the commit menu, so Settings works outside a git repository.
     let mut commit: Option<CommitState> = None;
     let mut showing = config.start_screen;
+    // Shown on Settings when the commit menu cannot open, e.g. outside a repository.
+    let mut settings_notice: Option<String> = None;
     loop {
         if showing == StartScreen::Settings {
-            showing = match settings::settings_screen(&mut config)? {
+            showing = match settings::settings_screen(&mut config, settings_notice.take().as_deref())? {
                 settings::Next::Commit => StartScreen::Main,
                 settings::Next::Accounts => {
                     // Save before propagating any error, so a Ctrl+C after a switch keeps the snapshot.
                     let result = screens::account::accounts_screen(&mut config);
                     config::save(&config)?;
                     result?;
+                    if let Some(state) = commit.as_mut() {
+                        state.refresh();
+                    }
                     StartScreen::Settings
                 }
                 settings::Next::Quit => return Ok(vec![]),
@@ -143,7 +148,14 @@ fn run() -> Result<Vec<String>> {
             continue;
         }
         if commit.is_none() {
-            commit = Some(CommitState::load(&config)?);
+            match CommitState::load(&config) {
+                Ok(state) => commit = Some(state),
+                Err(error) => {
+                    settings_notice = Some(error.to_string());
+                    showing = StartScreen::Settings;
+                    continue;
+                }
+            }
         }
         let state = commit.as_mut().expect("commit state was just loaded");
         match commit_screen(&mut config, state)? {
@@ -177,7 +189,11 @@ fn undo_last(values: &mut Values) -> Result<Option<String>> {
     Ok(Some(format!(
         "Undid {}. Changes are staged{}.",
         last.hash,
-        if restored { "; its message is restored" } else { "" }
+        if restored {
+            "; its message is restored"
+        } else {
+            "; the undone message was not restored because the field is not empty. git reflog shows it"
+        }
     )))
 }
 
@@ -191,6 +207,13 @@ struct CommitState {
 }
 
 impl CommitState {
+    /// Rebuilds the header from git, e.g. after the active account changed. Keeps the old header on error.
+    fn refresh(&mut self) {
+        if let Ok(status) = git::status_lines() {
+            self.context = status_context(&self.branch, &status);
+        }
+    }
+
     fn load(config: &Config) -> Result<Self> {
         let branch =
             git::current_branch().map_err(|error| anyhow!("Not a git repository: {error:#}"))?;
@@ -270,7 +293,13 @@ fn commit_screen(config: &mut Config, state: &mut CommitState) -> Result<Option<
             },
             "diff" => screens::diff::diff_screen()?,
             "undo" => match undo_last(values) {
-                Ok(message) => *notice = message,
+                Ok(message) => {
+                    *notice = message;
+                    // The working-tree line changed, so rebuild the header.
+                    if let Ok(status) = git::status_lines() {
+                        *context = status_context(branch, &status);
+                    }
+                }
                 Err(error) if input::is_cancel(&error) => return Err(error),
                 Err(error) => *notice = Some(error.to_string()),
             },

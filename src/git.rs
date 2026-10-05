@@ -1,5 +1,5 @@
 use anyhow::{bail, Context, Result};
-use std::process::Command;
+use std::process::{Command, Stdio};
 
 pub fn run(args: &[&str]) -> Result<String> {
     let output = Command::new("git")
@@ -169,18 +169,29 @@ pub fn upstream(branch: &str) -> Result<Option<String>> {
     Ok(if out.is_empty() { None } else { Some(out) })
 }
 
-/// Git's well-known empty tree, the base for a repository with no commits yet.
-const EMPTY_TREE: &str = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
+/// Git's empty tree for this repository's hash algorithm (SHA-1 or SHA-256), the base for a
+/// repository with no commits yet. Hashing empty input as a tree gives that object's id.
+fn empty_tree() -> Result<String> {
+    let output = Command::new("git")
+        .args(["hash-object", "-t", "tree", "--stdin"])
+        .stdin(Stdio::null())
+        .output()
+        .context("could not start git hash-object")?;
+    if !output.status.success() {
+        bail!("could not find git's empty tree");
+    }
+    Ok(String::from_utf8_lossy(&output.stdout).trim().to_string())
+}
 
 /// What the next commit will include: the diff against HEAD, with untracked files listed first.
 /// `git add .` stages untracked files too, so they belong in the preview.
 pub fn pending_changes() -> Result<Vec<String>> {
     let base = if run(&["rev-parse", "--verify", "-q", "HEAD"]).is_ok() {
-        "HEAD"
+        "HEAD".to_string()
     } else {
-        EMPTY_TREE
+        empty_tree()?
     };
-    let diff = run(&["diff", "--no-color", "--no-ext-diff", base])?;
+    let diff = run(&["diff", "--no-color", "--no-ext-diff", &base])?;
     let untracked = run(&["ls-files", "--others", "--exclude-standard"])?;
     let mut lines: Vec<String> = untracked
         .lines()
@@ -216,8 +227,10 @@ pub fn undo_blocker() -> Result<Option<String>> {
     if run(&["rev-parse", "--verify", "-q", "HEAD~1"]).is_err() {
         return Ok(Some("The first commit cannot be undone here".into()));
     }
-    if run(&["rev-parse", "--verify", "-q", "MERGE_HEAD"]).is_ok() {
-        return Ok(Some("Finish or abort the merge before undoing".into()));
+    for state in ["MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD"] {
+        if run(&["rev-parse", "--verify", "-q", state]).is_ok() {
+            return Ok(Some(format!("Finish or abort the {} in progress first", state_name(state))));
+        }
     }
     // Undoing a pushed commit would leave the remote and local history out of step.
     if !run(&["branch", "-r", "--contains", "HEAD", "--format=%(refname)"])?.is_empty() {
@@ -226,8 +239,20 @@ pub fn undo_blocker() -> Result<Option<String>> {
     Ok(None)
 }
 
+fn state_name(state: &str) -> &'static str {
+    match state {
+        "MERGE_HEAD" => "merge",
+        "CHERRY_PICK_HEAD" => "cherry-pick",
+        _ => "revert",
+    }
+}
+
 /// Removes the last commit and keeps its changes staged. Returns the commit's message.
+/// Checks `undo_blocker` itself, so no caller can skip the guards.
 pub fn undo_last_commit() -> Result<String> {
+    if let Some(reason) = undo_blocker()? {
+        bail!("{reason}");
+    }
     let message = run(&["log", "-1", "--format=%B"])?;
     run(&["reset", "--soft", "HEAD~1"])?;
     Ok(message)

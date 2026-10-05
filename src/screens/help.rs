@@ -15,7 +15,7 @@ const HELP: &[&str] = &[
     "  Branch            picker of local branches, or type a name",
     "  Message           Enter adds a line, Ctrl+S saves; the editor row opens $VISUAL or $EDITOR",
     "  Presets           A saves branch and message, Enter applies, D deletes",
-    "  Diff              what the next commit includes, against HEAD, untracked files first",
+    "  Diff              what the next commit includes: changes against HEAD, then untracked files",
     "  Undo              undoes the last commit if it is not pushed; changes stay staged",
     "  Finalize          shows a summary, then commits and optionally pushes",
     "",

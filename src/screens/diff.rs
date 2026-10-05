@@ -2,7 +2,7 @@ use anyhow::Result;
 
 use crate::{git, screen, screens::viewer};
 
-/// Longest diff shown in full. Past this the list is cut and says so, to keep huge diffs cheap.
+/// Most diff lines drawn. Past this the list is cut and says so. git still reads the whole diff first.
 const MAX_LINES: usize = 5000;
 
 /// Shows what the next commit will include, scrollable.
@@ -26,7 +26,7 @@ fn render(lines: Vec<String>) -> Vec<String> {
     let mut rows: Vec<String> = lines
         .iter()
         .take(MAX_LINES)
-        .map(|line| style(line))
+        .map(|line| style(&sanitize(line)))
         .collect();
     if total > MAX_LINES {
         rows.push(screen::warning(format!(
@@ -34,6 +34,22 @@ fn render(lines: Vec<String>) -> Vec<String> {
         )));
     }
     rows
+}
+
+/// Makes file content safe to draw. Tabs become spaces; other control characters, including
+/// ESC that starts terminal escape sequences, become '?'.
+fn sanitize(line: &str) -> String {
+    let mut out = String::with_capacity(line.len());
+    for c in line.chars() {
+        if c == '\t' {
+            out.push_str("    ");
+        } else if c.is_control() {
+            out.push('?');
+        } else {
+            out.push(c);
+        }
+    }
+    out
 }
 
 fn style(line: &str) -> String {
@@ -53,6 +69,12 @@ fn style(line: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn control_characters_cannot_reach_the_frame() {
+        assert_eq!(sanitize("a\tb"), "a    b");
+        assert_eq!(sanitize("x\u{1b}[2Jy\r"), "x?[2Jy?");
+    }
 
     #[test]
     fn long_diffs_are_cut_with_a_note() {

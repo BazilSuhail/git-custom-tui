@@ -127,7 +127,8 @@ fn label(name: &str, values: &Values, message: &str, mode: &str, active: &str) -
         "diff" => "View diff (what the commit includes)".into(),
         "account" => format!("Account: {active}"),
         SEPARATOR => "------------".into(),
-        _ => "Finalize & commit".into(),
+        "finalize" => "Finalize & commit".into(),
+        other => other.into(),
     }
 }
 

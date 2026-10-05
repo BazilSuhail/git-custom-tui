@@ -106,7 +106,7 @@ On the first run there is no saved configuration, so the date and time start as 
 | Windows | `%USERPROFILE%\.config\git-commit-tui\config.json` |
 | macOS / Linux | `~/.config/git-commit-tui/config.json` |
 
-The commit values are written only after a successful commit (never for a dry run). They use three keys: `last_date`, `last_branch` and `last_message`. Saved accounts are written as soon as you add, edit, delete or activate one (see [Accounts](#accounts)).
+The commit values are written only after a successful commit (never for a dry run). They use three keys: `last_date`, `last_branch` and `last_message`. Saved accounts are written as soon as you add, edit, delete or activate one (see [Accounts](#accounts)). The startup screen (`start_screen`) and saved presets (`presets`) are also written as soon as you change them.
 
 > [!NOTE]
 > The folder and file are created the first time `gct` saves after a successful commit.
@@ -298,6 +298,14 @@ Ctrl+C at the summary prompt cancels without committing and quits. Ctrl+C at the
 
 > [!WARNING]
 > The **Edit branch** value only selects the push target. The commit is always created on the branch that is currently checked out. The push runs `git push origin <branch>` for the value you entered, so make sure the two match.
+
+### Diff, presets, branch picker and undo
+
+- **View diff** shows what the next commit includes: the changes against `HEAD`, then untracked files, which `git add .` also stages. The list is capped at 5000 lines. In a repository with no commits yet, nothing is tracked, so every file appears in the untracked list instead.
+- **Edit branch** opens a picker of local branches, with the current push target selected. The last row types a name instead.
+- **Presets** saves a branch and message under a name (`A`), applies one (`Enter`, after a confirm if it would replace a typed message), or deletes one (`D`). Names are unique and case-insensitive, up to 40 characters, with at most 50 presets.
+- **Undo last commit** undoes the commit after a confirm, with its changes still staged. It is refused when the commit is already on a remote, when `HEAD` is detached, when there is no parent commit, or while a merge, cherry-pick or revert is in progress. It restores the commit message only into an empty message field. Otherwise the message is in `git reflog`.
+- **Help**, on the Settings screen, lists the keys for each screen.
 
 ## Commit modes
 

@@ -19,7 +19,7 @@ pub enum Next {
 }
 
 /// Lists the settings and returns when the user picks a screen to open or quits.
-pub fn settings_screen(config: &mut Config) -> Result<Next> {
+pub fn settings_screen(config: &mut Config, notice: Option<&str>) -> Result<Next> {
     let mut index = 0;
     loop {
         let startup = match config.start_screen {
@@ -38,6 +38,10 @@ pub fn settings_screen(config: &mut Config) -> Result<Next> {
                 .enumerate()
                 .map(|(position, text)| styled_menu_line(position == index, text)),
         );
+        if let Some(notice) = notice {
+            body.push(String::new());
+            body.push(screen::danger(notice));
+        }
         screen::draw(&body, SETTINGS_HINT, None)?;
 
         let Some(key) = read_key()? else { continue };
