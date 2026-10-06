@@ -194,7 +194,13 @@ pub fn pending_changes() -> Result<Vec<String>> {
     // `git add .` stages only the current directory, so the preview is limited to it too.
     let diff = run(&["diff", "--no-color", "--no-ext-diff", &base, "--", "."])?;
     // core.quotepath=off keeps non-ASCII file names readable instead of quoted.
-    let untracked = run(&["-c", "core.quotepath=off", "ls-files", "--others", "--exclude-standard"])?;
+    let untracked = run(&[
+        "-c",
+        "core.quotepath=off",
+        "ls-files",
+        "--others",
+        "--exclude-standard",
+    ])?;
     let mut lines: Vec<String> = untracked
         .lines()
         .map(|path| format!("new file (untracked): {path}"))
@@ -231,12 +237,17 @@ pub fn undo_blocker() -> Result<Option<String>> {
     }
     for state in ["MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD"] {
         if run(&["rev-parse", "--verify", "-q", state]).is_ok() {
-            return Ok(Some(format!("Finish or abort the {} in progress first", state_name(state))));
+            return Ok(Some(format!(
+                "Finish or abort the {} in progress first",
+                state_name(state)
+            )));
         }
     }
     // Undoing a pushed commit would leave the remote and local history out of step.
     if !run(&["branch", "-r", "--contains", "HEAD", "--format=%(refname)"])?.is_empty() {
-        return Ok(Some("This commit is already on the remote; it cannot be undone here".into()));
+        return Ok(Some(
+            "This commit is already on the remote; it cannot be undone here".into(),
+        ));
     }
     Ok(None)
 }
@@ -258,4 +269,172 @@ pub fn undo_last_commit() -> Result<String> {
     let message = run(&["log", "-1", "--format=%B"])?;
     run(&["reset", "--soft", "HEAD~1"])?;
     Ok(message)
+}
+
+pub fn version() -> Result<String> {
+    run(&["--version"])
+}
+
+pub fn toplevel() -> Result<String> {
+    run(&["rev-parse", "--show-toplevel"])
+}
+
+pub fn remotes() -> Result<Vec<String>> {
+    Ok(run(&["remote"])?
+        .lines()
+        .map(str::trim)
+        .filter(|r| !r.is_empty())
+        .map(str::to_owned)
+        .collect())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::{
+        env, fs,
+        path::{Path, PathBuf},
+        sync::Mutex,
+    };
+
+    // The working directory is process-wide, so tests that change it take this lock.
+    static CWD: Mutex<()> = Mutex::new(());
+
+    /// A temporary directory, removed when dropped.
+    struct Scratch(PathBuf);
+
+    impl Drop for Scratch {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.0);
+        }
+    }
+
+    fn scratch(name: &str) -> Scratch {
+        let dir = env::temp_dir().join(format!("gct-test-{name}-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        Scratch(dir)
+    }
+
+    fn git_in(dir: &Path, args: &[&str]) {
+        let status = Command::new("git")
+            .current_dir(dir)
+            .args(args)
+            .status()
+            .expect("git must be installed to run these tests");
+        assert!(status.success(), "git {args:?} failed in {}", dir.display());
+    }
+
+    /// A repository on `main` with a test identity and no commits.
+    fn repo(name: &str) -> Scratch {
+        let dir = scratch(name);
+        git_in(&dir.0, &["init", "-q", "-b", "main"]);
+        git_in(&dir.0, &["config", "user.name", "Test"]);
+        git_in(&dir.0, &["config", "user.email", "test@example.com"]);
+        dir
+    }
+
+    /// Writes `file` under `dir`, stages everything from the repository root, and commits it.
+    fn commit_file(root: &Path, file: &str, content: &str, message: &str) {
+        let path = root.join(file);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(&path, content).unwrap();
+        git_in(root, &["add", "."]);
+        git_in(root, &["commit", "-q", "-m", message]);
+    }
+
+    /// Runs `body` with the working directory set to `dir`, then restores it.
+    fn within<T>(dir: &Path, body: impl FnOnce() -> T) -> T {
+        let _guard = CWD.lock().unwrap_or_else(|poison| poison.into_inner());
+        let previous = env::current_dir().unwrap();
+        env::set_current_dir(dir).unwrap();
+        let result = body();
+        env::set_current_dir(previous).unwrap();
+        result
+    }
+
+    #[test]
+    fn fresh_repository_lists_untracked_files_and_no_diff() {
+        let dir = repo("fresh");
+        fs::write(dir.0.join("new.txt"), "x").unwrap();
+        let lines = within(&dir.0, || pending_changes().unwrap());
+        assert!(
+            lines.iter().any(|l| l == "new file (untracked): new.txt"),
+            "{lines:?}"
+        );
+        assert!(
+            !lines.iter().any(|l| l.starts_with("diff --git")),
+            "{lines:?}"
+        );
+    }
+
+    #[test]
+    fn diff_is_limited_to_the_current_directory() {
+        let dir = repo("subdir");
+        commit_file(&dir.0, "top.txt", "a\n", "one");
+        commit_file(&dir.0, "sub/inner.txt", "b\n", "two");
+        fs::write(dir.0.join("top.txt"), "a2\n").unwrap();
+        fs::write(dir.0.join("sub/inner.txt"), "b2\n").unwrap();
+        let lines = within(&dir.0.join("sub"), || pending_changes().unwrap());
+        assert!(
+            lines
+                .iter()
+                .any(|l| l == "diff --git a/sub/inner.txt b/sub/inner.txt"),
+            "{lines:?}"
+        );
+        assert!(!lines.iter().any(|l| l.contains("top.txt")), "{lines:?}");
+    }
+
+    #[test]
+    fn undo_refusals_and_the_soft_reset() {
+        let dir = repo("undo");
+        let root = &dir.0;
+        commit_file(root, "a.txt", "1\n", "first");
+        within(root, || {
+            let reason = undo_blocker()
+                .unwrap()
+                .expect("a first commit cannot be undone");
+            assert!(reason.contains("first commit"), "{reason}");
+        });
+
+        commit_file(root, "a.txt", "2\n", "second");
+        within(root, || assert!(undo_blocker().unwrap().is_none()));
+
+        // Once the commit is on a remote, undo must refuse.
+        let remote = scratch("undo-remote");
+        git_in(&remote.0, &["init", "-q", "--bare", "-b", "main"]);
+        git_in(
+            root,
+            &["remote", "add", "origin", remote.0.to_str().unwrap()],
+        );
+        git_in(root, &["push", "-q", "origin", "main"]);
+        within(root, || {
+            let reason = undo_blocker()
+                .unwrap()
+                .expect("a pushed commit must be refused");
+            assert!(reason.contains("remote"), "{reason}");
+            assert!(
+                undo_last_commit().is_err(),
+                "the guard lives in undo_last_commit too"
+            );
+        });
+
+        commit_file(root, "a.txt", "3\n", "third");
+        let message = within(root, || undo_last_commit().unwrap());
+        assert_eq!(message, "third");
+        let staged = within(root, || run(&["diff", "--cached", "--name-only"]).unwrap());
+        assert_eq!(staged, "a.txt", "undone changes stay staged");
+        let head = within(root, || run(&["log", "-1", "--format=%s"]).unwrap());
+        assert_eq!(head, "second");
+    }
+
+    #[test]
+    fn local_branches_lists_every_branch() {
+        let dir = repo("branches");
+        commit_file(&dir.0, "a.txt", "1\n", "first");
+        git_in(&dir.0, &["branch", "feature"]);
+        let mut branches = within(&dir.0, || local_branches().unwrap());
+        branches.sort();
+        assert_eq!(branches, ["feature", "main"]);
+    }
 }

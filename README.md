@@ -194,6 +194,9 @@ Email comes from your public GitHub email when there is one. Otherwise `gct` use
 | Open on startup | Switches the screen `gct` opens on, between **Settings** (the default) and **Commit menu**. The choice is saved at once. |
 | Accounts | Opens the account screen (see [Accounts](#accounts)). |
 | Commit menu | Opens the commit menu. |
+| About and diagnostics | Read-only facts for bug reports: gct and git versions, config path, repository, branch, remotes, git identity, active account, counts. |
+| Reset saved values | Asks first, then deletes saved accounts, presets and the last commit values. An active git account is switched off first, so your global identity comes back. |
+| Help | Lists the keys for each screen. |
 
 | Key | Action |
 |-----|--------|

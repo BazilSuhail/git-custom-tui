@@ -2,7 +2,7 @@ use crate::model::Config;
 use anyhow::{Context, Result};
 use std::{fs, path::PathBuf};
 
-fn path() -> Result<PathBuf> {
+pub fn path() -> Result<PathBuf> {
     let home = dirs::home_dir().context("could not locate the home directory")?;
     Ok(home
         .join(".config")
