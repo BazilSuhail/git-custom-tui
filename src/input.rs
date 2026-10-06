@@ -20,7 +20,7 @@ const CONFIRM_HINT: &str = "Y yes  ·  N no  ·  Enter default  ·  Ctrl+C quit"
 const LINE_HINT: &str = "Enter save  ·  Esc cancel  ·  Ctrl+C quit";
 const MESSAGE_HINT: &str = "Enter new line  ·  Ctrl+S save  ·  Esc cancel  ·  Ctrl+C quit";
 const MASK_HINT: &str =
-    "Digits type  ·  Left/Right move  ·  Backspace clear  ·  Enter save  ·  Esc cancel";
+    "Digits type  ·  Left/Right move  ·  Backspace clear  ·  Enter save  ·  Esc cancel  ·  Ctrl+C quit";
 const HISTORY_HINT: &str =
     "Tab switch  ·  Up/Down or W/S scroll  ·  PgUp/PgDn  ·  Home/End  ·  Esc/Q back  ·  Ctrl+C quit";
 
@@ -75,7 +75,6 @@ pub fn wait_key(body: &[String], footer: &str) -> Result<()> {
         }
     }
 }
-
 
 /// Full `git status --short`, read fresh, scrollable. Load errors show as text.
 pub fn working_tree() -> Result<()> {
@@ -411,4 +410,3 @@ pub fn confirm(context: &[String], prompt: &str, default: bool) -> Result<bool> 
         }
     }
 }
-

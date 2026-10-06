@@ -8,6 +8,7 @@ use crate::{
     model::Config,
     screen,
     screens::menu::styled_menu_line,
+    utils::list::window_start,
 };
 
 const PICK_HINT: &str = "Up/Down or W/S move  ·  Enter select  ·  Esc/Q cancel  ·  Ctrl+C quit";
@@ -25,7 +26,10 @@ pub fn pick_account(accounts: &[Account], active: Option<&str>) -> Result<Option
     let logins = accounts::stored_logins();
     loop {
         let mut body = vec![screen::accent("SELECT ACCOUNT"), String::new()];
-        body.extend(account_rows(accounts, active, &logins, index));
+        let rows = account_rows(accounts, active, &logins, index);
+        let visible = screen::body_rows().saturating_sub(body.len() + 3);
+        let start = window_start(index, rows.len(), visible);
+        body.extend(rows.into_iter().skip(start).take(visible));
         if accounts.is_empty() {
             body.push(String::new());
             body.push(screen::muted(
@@ -73,12 +77,15 @@ pub fn accounts_screen(config: &mut Config) -> Result<()> {
             body.push(screen::danger(message));
             body.push(String::new());
         }
-        body.extend(account_rows(
+        let rows = account_rows(
             &config.accounts,
             config.active_account.as_deref(),
             &logins,
             index,
-        ));
+        );
+        let visible = screen::body_rows().saturating_sub(body.len() + 3);
+        let start = window_start(index, rows.len(), visible);
+        body.extend(rows.into_iter().skip(start).take(visible));
         if config.accounts.is_empty() {
             body.push(String::new());
             body.push(screen::muted(

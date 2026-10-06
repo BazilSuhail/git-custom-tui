@@ -2,8 +2,13 @@ use anyhow::{bail, Context, Result};
 use std::process::{Command, Stdio};
 
 pub fn run(args: &[&str]) -> Result<String> {
+    run_env(args, &[])
+}
+
+fn run_env(args: &[&str], env: &[(&str, &str)]) -> Result<String> {
     let output = Command::new("git")
         .args(args)
+        .envs(env.iter().copied())
         .output()
         .with_context(|| format!("could not start git {}", args.join(" ")))?;
     if !output.status.success() {
@@ -102,12 +107,22 @@ pub fn push(branch: &str, amend: bool, login: Option<&str>) -> Result<()> {
     if let Some(credential) = credential.as_deref() {
         args.extend(["-c", credential]);
     }
+    // Limits on the transfer stop a stalled connection from hanging the TUI forever.
+    args.extend([
+        "-c",
+        "http.lowSpeedLimit=1000",
+        "-c",
+        "http.lowSpeedTime=60",
+    ]);
     args.push("push");
     if amend {
         args.push("--force-with-lease");
     }
-    args.extend(["origin", branch]);
-    run(&args)?;
+    // An explicit refspec. The branch was checked by model::branch_problem, so it cannot be ":x" or "+x".
+    let refspec = format!("refs/heads/{branch}:refs/heads/{branch}");
+    args.extend(["origin", refspec.as_str()]);
+    // Never prompt on the terminal: the TUI is in raw mode, so a prompt would hang it.
+    run_env(&args, &[("GIT_TERMINAL_PROMPT", "0")])?;
     Ok(())
 }
 
@@ -192,7 +207,16 @@ pub fn pending_changes() -> Result<Vec<String>> {
         empty_tree()?
     };
     // `git add .` stages only the current directory, so the preview is limited to it too.
-    let diff = run(&["diff", "--no-color", "--no-ext-diff", &base, "--", "."])?;
+    let diff = run(&[
+        "-c",
+        "core.quotepath=off",
+        "diff",
+        "--no-color",
+        "--no-ext-diff",
+        &base,
+        "--",
+        ".",
+    ])?;
     // core.quotepath=off keeps non-ASCII file names readable instead of quoted.
     let untracked = run(&[
         "-c",
@@ -234,6 +258,12 @@ pub fn undo_blocker() -> Result<Option<String>> {
     }
     if run(&["rev-parse", "--verify", "-q", "HEAD~1"]).is_err() {
         return Ok(Some("The first commit cannot be undone here".into()));
+    }
+    // A soft reset would drop the second parent of a merge commit.
+    if run(&["rev-parse", "--verify", "-q", "HEAD^2"]).is_ok() {
+        return Ok(Some(
+            "The last commit is a merge and cannot be undone here".into(),
+        ));
     }
     for state in ["MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD"] {
         if run(&["rev-parse", "--verify", "-q", state]).is_ok() {

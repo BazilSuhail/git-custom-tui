@@ -56,8 +56,8 @@ pub fn preset_problem(
         Some("Delete a preset before saving another")
     } else if branch.trim().is_empty() {
         Some("Choose a branch before saving a preset")
-    } else if branch.trim().starts_with('-') {
-        Some("Branch names cannot start with '-'")
+    } else if let Some(problem) = branch_problem(branch) {
+        Some(problem)
     } else if message.trim().is_empty() {
         Some("Write a commit message before saving a preset")
     } else {
@@ -159,6 +159,29 @@ pub fn valid_time(value: &str) -> bool {
     hour < 24 && minute < 60 && second < 60
 }
 
+/// Why a branch name cannot be pushed, or None. Names with ':' or '+' would turn the push into a
+/// delete (":main") or a forced push ("+main"); a leading '-' would be read as a flag.
+pub fn branch_problem(branch: &str) -> Option<&'static str> {
+    let branch = branch.trim();
+    if branch.starts_with('-') {
+        Some("Branch names cannot start with '-'")
+    } else if branch
+        .chars()
+        .any(|c| c.is_whitespace() || c.is_control() || ":+~^?*[\\".contains(c))
+    {
+        Some("Branch names cannot contain spaces or any of : + ~ ^ ? * [ \\")
+    } else if branch.contains("..")
+        || branch.contains("@{")
+        || branch.starts_with('/')
+        || branch.ends_with(['/', '.'])
+        || branch.ends_with(".lock")
+    {
+        Some("That is not a valid branch name")
+    } else {
+        None
+    }
+}
+
 /// First problem that stops a commit, or None when the values are ready.
 pub fn first_problem(values: &Values) -> Option<&'static str> {
     if !valid_date(&values.date) {
@@ -167,9 +190,8 @@ pub fn first_problem(values: &Values) -> Option<&'static str> {
         Some("Please set a valid time (HH:MM:SS)")
     } else if values.branch.trim().is_empty() {
         Some("Please choose a branch")
-    } else if values.branch.trim().starts_with('-') {
-        // Otherwise `git push origin <branch>` reads it as a flag, e.g. --mirror.
-        Some("Branch names cannot start with '-'")
+    } else if let Some(problem) = branch_problem(&values.branch) {
+        Some(problem)
     } else if values.message.trim().is_empty() {
         Some("Please write a commit message")
     } else {
@@ -294,6 +316,26 @@ mod tests {
         // An item may start with a flag.
         assert_eq!(b("- a - --push pushes"), "feat: x\n\n- a\n- --push pushes");
         assert_eq!(b("--push first\n- b"), "feat: x\n\n- --push first\n- b");
+    }
+
+    #[test]
+    fn branch_cannot_change_what_a_push_does() {
+        use super::branch_problem;
+        assert_eq!(branch_problem("feature/ok-1"), None);
+        for bad in [
+            ":main",
+            "+main",
+            "main:other",
+            "-f",
+            "a b",
+            "a..b",
+            "x.lock",
+            "a/",
+            "a\\b",
+            "x@{1}",
+        ] {
+            assert!(branch_problem(bad).is_some(), "{bad} must be refused");
+        }
     }
 
     #[test]

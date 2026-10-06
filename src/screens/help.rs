@@ -23,10 +23,21 @@ const HELP: &[&str] = &[
     "  About and diagnostics   versions, paths, identity, accounts and presets, read-only",
     "  Reset saved values      deletes accounts, presets and last values after a confirm",
     "",
+    "ACCOUNTS",
+    "  Enter or Space set active   A add   E edit   D delete   L sign in   R refresh",
+    "  Esc or Q goes back. Deleting an active account switches git back to the global identity.",
+    "",
+    "HISTORY",
+    "  Tab switches between the commits and remote branches tabs",
+    "",
+    "MOUSE",
+    "  A left click on a commit menu row selects it; a click on the header's working-tree line opens it",
+    "",
     "CONFIRMATIONS",
     "  Y yes   N no   Enter takes the default   Ctrl+C quits",
     "",
-    "Every list screen scrolls with Up/Down, PgUp/PgDn, Home and End.",
+    "Read-only screens (working tree, diff, history, help, about) scroll with Up/Down, PgUp/PgDn, Home and End.",
+    "Pickers (settings, branch, presets, accounts) move with Up/Down or W/S.",
 ];
 
 /// Shows the key guide until the user leaves it.

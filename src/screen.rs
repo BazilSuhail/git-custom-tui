@@ -35,7 +35,13 @@ pub fn set_subtitle(show: bool) {
 
 /// Black text on the mascot's green, for key facts on the main menu.
 pub fn tag(message: impl AsRef<str>) -> String {
-    format!("[30;48;2;{};{};{}m {} [0m", 0x10, 0xb9, 0x81, message.as_ref())
+    format!(
+        "[30;48;2;{};{};{}m {} [0m",
+        0x10,
+        0xb9,
+        0x81,
+        message.as_ref()
+    )
 }
 
 /// Sets the mascot face used by the following frames.
@@ -379,14 +385,19 @@ pub fn suspend() {
 
 pub fn resume() -> Result<()> {
     terminal::enable_raw_mode().context("could not enable terminal raw mode")?;
-    execute!(
+    let result = execute!(
         stdout(),
         EnterAlternateScreen,
         EnableMouseCapture,
         Clear(ClearType::All),
         cursor::Hide
     )
-    .context("could not enter terminal UI")
+    .context("could not enter terminal UI");
+    // Raw mode is already on, and no Guard exists yet to turn it off, so undo it here.
+    if result.is_err() {
+        restore();
+    }
+    result
 }
 
 pub fn muted(message: impl AsRef<str>) -> String {

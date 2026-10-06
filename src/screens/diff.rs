@@ -7,16 +7,20 @@ const MAX_LINES: usize = 5000;
 
 /// Shows what the next commit will include, scrollable.
 pub fn diff_screen() -> Result<()> {
-    let rows = match git::pending_changes() {
-        Ok(lines) => render(lines),
-        Err(error) => vec![screen::danger(format!(
-            "Could not read the diff: {error:#}"
-        ))],
-    };
-    let title = if rows.is_empty() {
-        screen::success("No changes to commit")
-    } else {
-        screen::accent("Changes the next commit will include")
+    let (title, rows) = match git::pending_changes() {
+        Ok(lines) => {
+            let rows = render(lines);
+            let title = if rows.is_empty() {
+                screen::success("No changes to commit")
+            } else {
+                screen::accent("Changes the next commit will include")
+            };
+            (title, rows)
+        }
+        Err(error) => (
+            screen::danger("Could not read the diff"),
+            vec![screen::danger(format!("{error:#}"))],
+        ),
     };
     viewer::scroll(title, &rows)
 }
@@ -26,7 +30,8 @@ fn render(lines: Vec<String>) -> Vec<String> {
     let mut rows: Vec<String> = lines
         .iter()
         .take(MAX_LINES)
-        .map(|line| style(&sanitize(line)))
+        // CRLF files end each line with a carriage return; drop it so it does not show as '?'.
+        .map(|line| style(&sanitize(line.strip_suffix('\r').unwrap_or(line))))
         .collect();
     if total > MAX_LINES {
         rows.push(screen::warning(format!(
@@ -74,6 +79,12 @@ mod tests {
     fn control_characters_cannot_reach_the_frame() {
         assert_eq!(sanitize("a\tb"), "a    b");
         assert_eq!(sanitize("x\u{1b}[2Jy\r"), "x?[2Jy?");
+    }
+
+    #[test]
+    fn crlf_line_endings_do_not_show_as_question_marks() {
+        let rows = render(vec!["+let x = 1;\r".to_string()]);
+        assert!(!rows[0].contains('?'), "{:?}", rows[0]);
     }
 
     #[test]

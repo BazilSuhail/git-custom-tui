@@ -14,8 +14,8 @@ use clap::Parser;
 use mascot::Mood;
 use model::{first_problem, initial_values, Config, StartScreen, Values};
 use screens::settings;
-use utils::text::preview;
 use std::io::{stdin, stdout, IsTerminal};
+use utils::text::preview;
 
 #[derive(Parser, Debug)]
 #[command(name = "gct", version, about = "Fast Git commit TUI")]
@@ -29,6 +29,9 @@ struct Args {
     /// Print a usage guide for AI agents and exit
     #[arg(long)]
     agent: bool,
+    /// Write GCT.md (agent rules for this CLI) into the current directory and exit
+    #[arg(long = "init-agent")]
+    init_agent: bool,
     /// Commit date YYYY-MM-DD (YYYY:MM:DD also works); default today. Any of -d/-t/-b/-m/-ml skips the TUI
     #[arg(short = 'd', long)]
     date: Option<String>,
@@ -86,17 +89,25 @@ enum Step {
 
 fn run() -> Result<Vec<String>> {
     // clap short flags are one letter, so `-ml` would parse as `-m l`; rewrite it to `--ml`.
-    let args =
-        Args::parse_from(
-            // args_os: std::env::args panics on arguments that are not valid Unicode.
-            std::env::args_os().map(|arg| if arg == "-ml" { "--ml".into() } else { arg }),
-        );
+    let args = Args::parse_from(
+        // args_os: std::env::args panics on arguments that are not valid Unicode.
+        std::env::args_os().map(|arg| if arg == "-ml" { "--ml".into() } else { arg }),
+    );
     if args.agent {
         return Ok(vec![AGENT_GUIDE.into()]);
     }
+    if args.init_agent {
+        return Ok(vec![init_agent_file()?]);
+    }
     if args.clear_config {
         // Restore the global identity first: clearing the config deletes the only snapshot.
-        accounts::deactivate(&mut config::load()?)?;
+        // A corrupt file cannot be read, so clear it anyway, as asked, and say what to check.
+        match config::load() {
+            Ok(mut saved) => accounts::deactivate(&mut saved)?,
+            Err(error) => eprintln!(
+                "warning: the saved config could not be read ({error:#}); check your global git user.name and user.email"
+            ),
+        }
         config::clear()?;
         return Ok(vec!["Saved configuration cleared.".into()]);
     }
@@ -131,20 +142,18 @@ fn run() -> Result<Vec<String>> {
     let mut settings_notice: Option<String> = None;
     loop {
         if showing == StartScreen::Settings {
-            showing = match settings::settings_screen(&mut config, settings_notice.take().as_deref())? {
-                settings::Next::Commit => StartScreen::Main,
-                settings::Next::Accounts => {
-                    // Save before propagating any error, so a Ctrl+C after a switch keeps the snapshot.
-                    let result = screens::account::accounts_screen(&mut config);
-                    config::save(&config)?;
-                    result?;
-                    if let Some(state) = commit.as_mut() {
-                        state.refresh();
+            showing =
+                match settings::settings_screen(&mut config, settings_notice.take().as_deref())? {
+                    settings::Next::Commit => StartScreen::Main,
+                    settings::Next::Accounts => {
+                        // Save before propagating any error, so a Ctrl+C after a switch keeps the snapshot.
+                        let result = screens::account::accounts_screen(&mut config);
+                        config::save(&config)?;
+                        result?;
+                        StartScreen::Settings
                     }
-                    StartScreen::Settings
-                }
-                settings::Next::Quit => return Ok(vec![]),
-            };
+                    settings::Next::Quit => return Ok(vec![]),
+                };
             continue;
         }
         if commit.is_none() {
@@ -158,6 +167,8 @@ fn run() -> Result<Vec<String>> {
             }
         }
         let state = commit.as_mut().expect("commit state was just loaded");
+        // The header identity and file count may have changed while on Settings.
+        state.refresh();
         match commit_screen(&mut config, state)? {
             Some(summary) => return Ok(summary),
             None => showing = StartScreen::Settings,
@@ -251,13 +262,15 @@ fn commit_screen(config: &mut Config, state: &mut CommitState) -> Result<Option<
             .clone()
             .unwrap_or_else(|| "git default".into());
         screen::set_subtitle(false);
-        let choice =
-            screens::menu::menu(context, values, notice.take().as_deref(), index, &active);
+        let choice = screens::menu::menu(context, values, notice.take().as_deref(), index, &active);
         screen::set_subtitle(true);
         match choice?.as_str() {
             "back" => return Ok(None),
             "account" => {
-                match screens::account::pick_account(&config.accounts, config.active_account.as_deref())? {
+                match screens::account::pick_account(
+                    &config.accounts,
+                    config.active_account.as_deref(),
+                )? {
                     Some(screens::account::Pick::Account(label)) => {
                         if let Err(error) = accounts::activate(config, &label) {
                             *notice = Some(error.to_string());
@@ -270,6 +283,10 @@ fn commit_screen(config: &mut Config, state: &mut CommitState) -> Result<Option<
                         config::save(config)?;
                     }
                     None => {}
+                }
+                // The account change alters the header's GitHub name.
+                if let Ok(status) = git::status_lines() {
+                    *context = status_context(branch, &status);
                 }
             }
             "date" => values.date = input::masked("Commit date (YYYY-MM-DD):", &values.date, true)?,
@@ -341,7 +358,11 @@ fn status_context(branch: &str, status: &[String]) -> Vec<String> {
     } else {
         format!("Working tree: {} changes", status.len())
     };
-    lines.push(format!("{} {}", screen::tag(tree), screen::muted("(click to view)")));
+    lines.push(format!(
+        "{} {}",
+        screen::tag(tree),
+        screen::muted("(click to view)")
+    ));
     lines
 }
 
@@ -397,9 +418,39 @@ fn identity_and_login(
     (identity, login)
 }
 
+/// The rules file `--init-agent` writes. Kept as a markdown file so it is easy to review.
+const AGENT_MD: &str = include_str!("GCT.template.md");
+
+/// Writes GCT.md into the current directory. Refuses to overwrite: `create_new` is atomic,
+/// so two runs cannot race each other into clobbering the file.
+fn init_agent_file() -> Result<String> {
+    use std::io::{ErrorKind, Write};
+    let path = std::env::current_dir()
+        .context("could not read the current directory")?
+        .join("GCT.md");
+    let mut file = std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&path)
+        .map_err(|error| match error.kind() {
+            ErrorKind::AlreadyExists => anyhow!(
+                "{} already exists; rename or delete it, then run this again",
+                path.display()
+            ),
+            _ => anyhow!("could not write {}: {error}", path.display()),
+        })?;
+    file.write_all(AGENT_MD.as_bytes())
+        .with_context(|| format!("could not write {}", path.display()))?;
+    Ok(format!(
+        "Wrote {}. Agents read it only if told to: add the line `@GCT.md` to CLAUDE.md or AGENTS.md.",
+        path.display()
+    ))
+}
+
 /// Commits from flags without the TUI, so scripts and agents can run gct.
 fn direct_commit(args: Args) -> Result<Vec<String>> {
-    let branch = git::current_branch().map_err(|error| anyhow!("Not a git repository: {error:#}"))?;
+    let branch =
+        git::current_branch().map_err(|error| anyhow!("Not a git repository: {error:#}"))?;
     // A detached commit would not be on the branch that gets pushed, same rule as the TUI.
     if branch == "HEAD" {
         bail!("HEAD is detached; check out a branch before committing");
@@ -580,6 +631,31 @@ fn main() {
         Err(error) => {
             eprintln!("Error: {error:#}");
             std::process::exit(1);
+        }
+    }
+}
+
+#[cfg(test)]
+mod agent_file_tests {
+    use super::*;
+    use clap::CommandFactory;
+
+    #[test]
+    fn every_flag_named_in_the_rules_file_exists() {
+        let known: Vec<String> = Args::command()
+            .get_arguments()
+            .filter_map(|arg| arg.get_long().map(|long| format!("--{long}")))
+            .collect();
+        for token in AGENT_MD.split(|c: char| !(c.is_ascii_alphanumeric() || c == '-')) {
+            // "--name" with a letter after the dashes; markdown rules like "---" do not count.
+            let is_flag = token.starts_with("--")
+                && token.as_bytes().get(2).is_some_and(u8::is_ascii_alphabetic);
+            if is_flag {
+                assert!(
+                    known.iter().any(|k| k == token),
+                    "{token} is in GCT.md but gct has no such flag"
+                );
+            }
         }
     }
 }

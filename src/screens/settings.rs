@@ -7,9 +7,13 @@ use crate::{
     model::{Config, StartScreen},
     screen,
     screens::{about::about_screen, help::help_screen, menu::styled_menu_line},
+    utils::list::window_start,
 };
 
 const SETTINGS_HINT: &str = "Up/Down or W/S move  ·  Enter select  ·  Esc/Q quit  ·  Ctrl+C quit";
+
+/// Lines the screen uses besides the list: title, blank line, and room for a notice.
+const CHROME_ROWS: usize = 5;
 
 /// Where the Settings screen sends the user next.
 pub enum Next {
@@ -18,12 +22,18 @@ pub enum Next {
     Quit,
 }
 
+/// A message under the list. Problems are red; confirmations are green.
+enum Note {
+    Info(String),
+    Problem(String),
+}
+
 /// Lists the settings and returns when the user picks a screen to open or quits.
 /// `notice` is a message from the router, e.g. why the commit menu could not open.
 pub fn settings_screen(config: &mut Config, notice: Option<&str>) -> Result<Next> {
     let mut index = 0;
-    // Result of the last action on this screen. It replaces the router's notice until the next key.
-    let mut local: Option<String> = None;
+    // Shown until the next key press, whichever screen it came from.
+    let mut note = notice.map(|message| Note::Problem(message.to_string()));
     loop {
         let startup = match config.start_screen {
             StartScreen::Settings => "Settings",
@@ -37,15 +47,25 @@ pub fn settings_screen(config: &mut Config, notice: Option<&str>) -> Result<Next
             "Reset saved values".to_string(),
             "Help".to_string(),
         ];
+        let lines: Vec<String> = rows
+            .iter()
+            .enumerate()
+            .map(|(position, text)| styled_menu_line(position == index, text))
+            .collect();
+        let visible = screen::body_rows().saturating_sub(CHROME_ROWS);
+        let start = window_start(index, lines.len(), visible);
         let mut body = vec![screen::accent("SETTINGS"), String::new()];
-        body.extend(
-            rows.iter()
-                .enumerate()
-                .map(|(position, text)| styled_menu_line(position == index, text)),
-        );
-        if let Some(message) = local.as_deref().or(notice) {
-            body.push(String::new());
-            body.push(screen::danger(message));
+        body.extend(lines.into_iter().skip(start).take(visible));
+        match &note {
+            Some(Note::Info(message)) => {
+                body.push(String::new());
+                body.push(screen::success(message));
+            }
+            Some(Note::Problem(message)) => {
+                body.push(String::new());
+                body.push(screen::danger(message));
+            }
+            None => {}
         }
         screen::draw(&body, SETTINGS_HINT, None)?;
 
@@ -53,7 +73,7 @@ pub fn settings_screen(config: &mut Config, notice: Option<&str>) -> Result<Next
         if is_interrupt(&key) {
             bail!(CANCELLED);
         }
-        local = None;
+        note = None;
         match key.code {
             KeyCode::Up | KeyCode::Char('w' | 'W') => index = (index + rows.len() - 1) % rows.len(),
             KeyCode::Down | KeyCode::Char('s' | 'S') => index = (index + 1) % rows.len(),
@@ -68,7 +88,7 @@ pub fn settings_screen(config: &mut Config, notice: Option<&str>) -> Result<Next
                 1 => return Ok(Next::Accounts),
                 2 => return Ok(Next::Commit),
                 3 => about_screen(config)?,
-                4 => local = reset_saved(config)?,
+                4 => note = reset_saved(config)?,
                 _ => help_screen()?,
             },
             KeyCode::Esc | KeyCode::Char('q' | 'Q') => return Ok(Next::Quit),
@@ -77,9 +97,9 @@ pub fn settings_screen(config: &mut Config, notice: Option<&str>) -> Result<Next
     }
 }
 
-/// Asks first, then clears the saved values. Returns the message to show, or None if declined.
+/// Asks first, then clears the saved values. Returns the outcome, or None if declined.
 /// An active git account is switched off first, so the global identity comes back.
-fn reset_saved(config: &mut Config) -> Result<Option<String>> {
+fn reset_saved(config: &mut Config) -> Result<Option<Note>> {
     let context = [
         "This deletes saved accounts, presets and the last commit values.".to_string(),
         "An active git account is switched off first, restoring your global git identity.".into(),
@@ -92,9 +112,9 @@ fn reset_saved(config: &mut Config) -> Result<Option<String>> {
         match accounts::deactivate(config).and_then(|()| config::clear()) {
             Ok(()) => {
                 *config = Config::default();
-                "Saved values cleared.".to_string()
+                Note::Info("Saved values cleared.".to_string())
             }
-            Err(error) => format!("Reset failed: {error:#}"),
+            Err(error) => Note::Problem(format!("Reset failed: {error:#}")),
         },
     ))
 }
