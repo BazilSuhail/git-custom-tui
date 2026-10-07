@@ -190,7 +190,7 @@ pub fn masked(prompt: &str, initial: &str, date: bool) -> Result<String> {
             .enumerate()
             .map(|(index, value)| {
                 if slots[slot] == index {
-                    format!("\x1b[7;36m{value}\x1b[0m")
+                    screen::field(value.to_string())
                 } else {
                     value.to_string()
                 }

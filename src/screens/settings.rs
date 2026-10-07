@@ -35,6 +35,8 @@ pub fn settings_screen(config: &mut Config, notice: Option<&str>) -> Result<Next
     // Shown until the next key press, whichever screen it came from.
     let mut note = notice.map(|message| Note::Problem(message.to_string()));
     loop {
+        // Re-applied each pass, so a theme picked on this screen recolours it at once.
+        screen::set_theme(config.theme);
         let startup = match config.start_screen {
             StartScreen::Settings => "Settings",
             StartScreen::Main => "Commit menu",

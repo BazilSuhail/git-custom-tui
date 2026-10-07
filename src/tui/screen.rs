@@ -1,4 +1,7 @@
+use crate::model::Theme;
+use crate::tui::animation;
 use crate::tui::mascot::{self, Look, Mood};
+use crate::tui::theme::{self, Palette};
 use anyhow::{Context, Result};
 use crossterm::{
     cursor,
@@ -26,8 +29,12 @@ fn tick() -> u64 {
     (elapsed.as_millis() / TICK.as_millis()) as u64
 }
 
+/// The panel keeps this width at most, so wide terminals get room for side animations.
+const PANEL_MAX_WIDTH: u16 = 76;
 const PANEL_MIN_WIDTH: u16 = 48;
 const PANEL_MIN_HEIGHT: u16 = 12;
+/// Narrowest gutter that still shows an animation, in columns.
+const GUTTER_MIN: usize = 10;
 /// Rows that are not header or body: borders, header divider, footer divider and footer.
 const CHROME_ROWS: u16 = 5;
 
@@ -37,19 +44,32 @@ const DEAD_ZONE: i32 = 6;
 static MOOD: Mutex<Mood> = Mutex::new(Mood::Idle);
 static LOOK: Mutex<Look> = Mutex::new(Look::Center);
 static SUBTITLE: AtomicBool = AtomicBool::new(true);
+static THEME: Mutex<Theme> = Mutex::new(Theme::Green);
 
 /// Shows or hides the header subtitle (the main menu hides it).
 pub fn set_subtitle(show: bool) {
     SUBTITLE.store(show, Ordering::Relaxed);
 }
 
-/// Black text on the mascot's green, for key facts on the main menu.
+/// Sets the colour theme used by the following frames.
+pub fn set_theme(theme: Theme) {
+    if let Ok(mut current) = THEME.lock() {
+        *current = theme;
+    }
+}
+
+/// Palette of the active theme.
+fn colors() -> &'static Palette {
+    theme::palette(THEME.lock().map_or(Theme::default(), |current| *current))
+}
+
+/// Key facts on the main menu: the palette's ink on its select color.
 pub fn tag(message: impl AsRef<str>) -> String {
+    let palette = colors();
     format!(
-        "[30;48;2;{};{};{}m {} [0m",
-        0x10,
-        0xb9,
-        0x81,
+        "{}{} {} \x1b[0m",
+        rgb(palette.ink),
+        background(palette.select),
         message.as_ref()
     )
 }
@@ -95,8 +115,10 @@ pub fn track_pointer(column: u16) -> bool {
 }
 
 fn panel(columns: u16, rows: u16) -> (u16, u16, u16, u16) {
-    // Fill the terminal, leaving a two-column margin on each side.
-    let width = columns.saturating_sub(4).max(PANEL_MIN_WIDTH);
+    // Up to the terminal width less a two-column margin each side, and never wider than PANEL_MAX_WIDTH.
+    let width = columns
+        .saturating_sub(4)
+        .clamp(PANEL_MIN_WIDTH, PANEL_MAX_WIDTH);
     let height = rows.saturating_sub(2).max(PANEL_MIN_HEIGHT);
     let left = columns.saturating_sub(width) / 2;
     (left, 1, width, height)
@@ -185,46 +207,47 @@ fn header(columns: u16, rows: u16, text_area: usize) -> Vec<String> {
                 .iter()
                 .map(|row| place(&shade(row), offset, text_area)),
         );
-        let status = format!("{}{}\x1b[0m", rgb(MID_HEX), status_text(mood, tick));
+        let status = format!("{}{}\x1b[0m", rgb(colors().mid), status_text(mood, tick));
         let offset = text_area.saturating_sub(visible_width(&status)) / 2;
         lines.push(place(&status, offset, text_area));
     }
     lines
 }
 
-/// Hex colors for the mascot gradient, from the rim inward, plus the eyes and nose.
-const RIM_HEX: u32 = 0x6ee7b7;
-const MID_HEX: u32 = 0x10b981;
-const INNER_HEX: u32 = 0x059669;
-const FACE_HEX: u32 = 0xa7f3d0;
+/// Frame and divider color from the active palette.
+fn frame_color() -> Color {
+    let hex = colors().frame;
+    Color::Rgb {
+        r: (hex >> 16) as u8,
+        g: (hex >> 8) as u8,
+        b: hex as u8,
+    }
+}
 
-/// Frame and divider color, the same green as the mascot's middle ring.
-const FRAME: Color = Color::Rgb {
-    r: 0x10,
-    g: 0xb9,
-    b: 0x81,
-};
+/// `R;G;B` parameters for a `0xRRGGBB` color, shared by the foreground and background escapes.
+fn channels(hex: u32) -> String {
+    format!("{};{};{}", hex >> 16 & 0xff, hex >> 8 & 0xff, hex & 0xff)
+}
 
-/// 24-bit foreground escape for a `0xRRGGBB` color.
 fn rgb(hex: u32) -> String {
-    format!(
-        "\x1b[38;2;{};{};{}m",
-        hex >> 16 & 0xff,
-        hex >> 8 & 0xff,
-        hex & 0xff
-    )
+    format!("\x1b[38;2;{}m", channels(hex))
+}
+
+fn background(hex: u32) -> String {
+    format!("\x1b[48;2;{}m", channels(hex))
 }
 
 /// Colors each mascot character: `@` rim, `$` middle, `.` inner, eyes and nose bright.
 fn shade(row: &str) -> String {
+    let palette = colors();
     row.chars()
         .map(|ch| match ch {
             ' ' => " ".to_string(),
-            '@' => format!("{}{ch}\x1b[0m", rgb(RIM_HEX)),
-            '$' => format!("{}{ch}\x1b[0m", rgb(MID_HEX)),
-            '.' => format!("{}{ch}\x1b[0m", rgb(INNER_HEX)),
-            '^' | '?' | 'x' | 'o' | 'v' => format!("\x1b[1m{}{ch}\x1b[0m", rgb(FACE_HEX)),
-            _ => format!("{}{ch}\x1b[0m", rgb(MID_HEX)),
+            '@' => format!("{}{ch}\x1b[0m", rgb(palette.rim)),
+            '$' => format!("{}{ch}\x1b[0m", rgb(palette.mid)),
+            '.' => format!("{}{ch}\x1b[0m", rgb(palette.inner)),
+            '^' | '?' | 'x' | 'o' | 'v' => format!("\x1b[1m{}{ch}\x1b[0m", rgb(palette.face)),
+            _ => format!("{}{ch}\x1b[0m", rgb(palette.mid)),
         })
         .collect()
 }
@@ -248,11 +271,11 @@ fn frame_row(out: &mut impl Write, left: u16, row: u16, inner: u16, text: &str) 
     queue!(
         out,
         cursor::MoveTo(left, row),
-        SetForegroundColor(FRAME),
+        SetForegroundColor(frame_color()),
         Print("│"),
         ResetColor,
         Print(pad(text, inner)),
-        SetForegroundColor(FRAME),
+        SetForegroundColor(frame_color()),
         Print("│"),
     )?;
     Ok(())
@@ -262,7 +285,7 @@ fn divider(out: &mut impl Write, left: u16, row: u16, width: u16) -> Result<()> 
     queue!(
         out,
         cursor::MoveTo(left, row),
-        SetForegroundColor(FRAME),
+        SetForegroundColor(frame_color()),
         Print(border(width, "├", "─", "┤")),
     )?;
     Ok(())
@@ -317,6 +340,31 @@ pub fn body_line(row: u16) -> Option<usize> {
         .then(|| (row - body_top) as usize)
 }
 
+/// Animations in the space beside the panel, drawn only where the gutter is wide enough.
+fn draw_gutters(out: &mut impl Write, top: u16, height: u16, left: u16, width: u16) -> Result<()> {
+    let (columns, _) = terminal::size().unwrap_or((100, 30));
+    // Each gutter keeps one blank column between it and the panel border, and one at the screen edge.
+    let left_room = left.saturating_sub(2) as usize;
+    let right_start = left + width + 1;
+    let right_room = columns.saturating_sub(right_start + 1) as usize;
+    let tick = tick();
+    for row in 0..height {
+        if left_room >= GUTTER_MIN {
+            let line = animation::left_row(row, left_room, tick);
+            queue!(out, cursor::MoveTo(1, top + row), Print(muted(line)))?;
+        }
+        if right_room >= GUTTER_MIN {
+            let line = animation::right_row(row, right_room, tick);
+            queue!(
+                out,
+                cursor::MoveTo(right_start, top + row),
+                Print(muted(line))
+            )?;
+        }
+    }
+    Ok(())
+}
+
 /// Draws the panel: mascot header, body lines, footer hints, and an optional cursor.
 /// `cursor` is (row, column) inside the body.
 pub fn draw(body: &[String], footer: &str, cursor: Option<(u16, u16)>) -> Result<()> {
@@ -338,10 +386,11 @@ pub fn draw(body: &[String], footer: &str, cursor: Option<(u16, u16)>) -> Result
     for row in 0..top + height {
         queue!(out, cursor::MoveTo(0, row), Clear(ClearType::CurrentLine))?;
     }
+    draw_gutters(&mut out, top, height, left, width)?;
     queue!(
         out,
         cursor::MoveTo(left, top),
-        SetForegroundColor(FRAME),
+        SetForegroundColor(frame_color()),
         Print(border(width, "╭", "─", "╮")),
     )?;
     for (index, line) in header.iter().enumerate() {
@@ -357,7 +406,7 @@ pub fn draw(body: &[String], footer: &str, cursor: Option<(u16, u16)>) -> Result
     queue!(
         out,
         cursor::MoveTo(left, top + height - 1),
-        SetForegroundColor(FRAME),
+        SetForegroundColor(frame_color()),
         Print(border(width, "╰", "─", "╯")),
         ResetColor,
     )?;
@@ -423,41 +472,43 @@ pub fn resume() -> Result<()> {
     result
 }
 
-/// Every text color is a green shade, so the screen stays in one hue.
-const MUTED_HEX: u32 = 0x3a9d74;
-const ACCENT_HEX: u32 = 0x6ee7b7;
-const WARNING_HEX: u32 = 0xa7f3d0;
-const DANGER_HEX: u32 = 0x34d399;
-
 fn paint(bold: bool, hex: u32, message: impl AsRef<str>) -> String {
     let weight = if bold { "\x1b[1m" } else { "" };
     format!("{weight}{}{}\x1b[0m", rgb(hex), message.as_ref())
 }
 
 pub fn muted(message: impl AsRef<str>) -> String {
-    paint(false, MUTED_HEX, message)
+    paint(false, colors().muted, message)
 }
 
 pub fn accent(message: impl AsRef<str>) -> String {
-    paint(false, ACCENT_HEX, message)
+    paint(false, colors().accent, message)
 }
 
 pub fn success(message: impl AsRef<str>) -> String {
-    paint(false, MID_HEX, message)
+    paint(false, colors().success, message)
 }
 
 pub fn warning(message: impl AsRef<str>) -> String {
-    paint(true, WARNING_HEX, message)
+    paint(true, colors().warning, message)
 }
 
 pub fn danger(message: impl AsRef<str>) -> String {
-    paint(true, DANGER_HEX, message)
+    paint(true, colors().danger, message)
 }
 
-/// Active item: near-black bold text on the mascot's bright green (about 7:1 contrast).
+/// Active item: the palette's ink in bold on its select color.
 pub fn selected(message: impl AsRef<str>) -> String {
+    let palette = colors();
     format!(
-        "\x1b[1;38;2;8;22;16;48;2;16;185;129m{}\x1b[0m",
+        "\x1b[1m{}{}{}\x1b[0m",
+        rgb(palette.ink),
+        background(palette.select),
         message.as_ref()
     )
+}
+
+/// Text being typed: the accent color in reverse video, so the field shows as a block.
+pub fn field(message: impl AsRef<str>) -> String {
+    format!("\x1b[7m{}{}\x1b[0m", rgb(colors().accent), message.as_ref())
 }

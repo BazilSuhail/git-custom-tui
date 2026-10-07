@@ -10,21 +10,38 @@ pub enum StartScreen {
     Main,
 }
 
-/// The colour theme. Green is the only one for now; add a variant here to add another.
+/// The colour theme. Palettes live in `tui::theme`; add a variant here and an arm there.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Theme {
     #[default]
     Green,
+    Ocean,
+    Amber,
+    Rose,
+    Violet,
+    Mono,
 }
 
 impl Theme {
     /// Every theme, in the order Settings cycles through them.
-    pub const ALL: [Theme; 1] = [Theme::Green];
+    pub const ALL: [Theme; 6] = [
+        Theme::Green,
+        Theme::Ocean,
+        Theme::Amber,
+        Theme::Rose,
+        Theme::Violet,
+        Theme::Mono,
+    ];
 
     pub fn name(self) -> &'static str {
         match self {
             Theme::Green => "Green",
+            Theme::Ocean => "Ocean",
+            Theme::Amber => "Amber",
+            Theme::Rose => "Rose",
+            Theme::Violet => "Violet",
+            Theme::Mono => "Mono",
         }
     }
 
@@ -61,10 +78,16 @@ pub struct Config {
     pub original: Option<crate::accounts::Original>,
     #[serde(default)]
     pub start_screen: StartScreen,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "lenient_theme")]
     pub theme: Theme,
     #[serde(default)]
     pub presets: Vec<Preset>,
+}
+
+/// An unknown or foreign theme value falls back to the default, so it cannot stop gct from starting.
+fn lenient_theme<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<Theme, D::Error> {
+    let value = serde_json::Value::deserialize(deserializer)?;
+    Ok(serde_json::from_value(value).unwrap_or_default())
 }
 
 /// First problem with a new preset, or None when it can be saved.
@@ -291,7 +314,20 @@ mod tests {
         let old: Config =
             serde_json::from_str(r#"{"last_date":"","last_branch":"","last_message":""}"#).unwrap();
         assert_eq!(old.theme, Theme::Green);
-        assert_eq!(Theme::Green.next(), Theme::Green);
+        // Stepping through every theme must come back to the first one.
+        let back = (0..Theme::ALL.len()).fold(Theme::Green, |theme, _| theme.next());
+        assert_eq!(back, Theme::Green);
+    }
+
+    #[test]
+    fn unknown_theme_values_fall_back_to_green() {
+        // The shape found in a real config file, and a misspelt name.
+        for theme in [r#"{"accent":null}"#, r#""plum""#] {
+            let json =
+                format!(r#"{{"last_date":"","last_branch":"","last_message":"","theme":{theme}}}"#);
+            let config: Config = serde_json::from_str(&json).unwrap();
+            assert_eq!(config.theme, Theme::Green, "{theme}");
+        }
     }
 
     #[test]

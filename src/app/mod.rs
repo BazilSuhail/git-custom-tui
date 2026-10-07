@@ -24,6 +24,7 @@ pub fn run_tui() -> Result<Vec<String>> {
     // Shown on Settings when the commit menu cannot open, e.g. outside a repository.
     let mut settings_notice: Option<String> = None;
     loop {
+        screen::set_theme(config.theme);
         if showing == StartScreen::Settings {
             showing =
                 match settings::settings_screen(&mut config, settings_notice.take().as_deref())? {
