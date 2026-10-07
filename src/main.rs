@@ -640,6 +640,9 @@ mod agent_file_tests {
     use super::*;
     use clap::CommandFactory;
 
+    /// Flags the rules file mentions only to say they do not exist.
+    const NOT_FLAGS: &[&str] = &["--amend", "--dry-run"];
+
     #[test]
     fn every_flag_named_in_the_rules_file_exists() {
         let known: Vec<String> = Args::command()
@@ -650,7 +653,16 @@ mod agent_file_tests {
             // "--name" with a letter after the dashes; markdown rules like "---" do not count.
             let is_flag = token.starts_with("--")
                 && token.as_bytes().get(2).is_some_and(u8::is_ascii_alphabetic);
-            if is_flag {
+            if !is_flag {
+                continue;
+            }
+            // The rules file names these only to say they do not exist; they must stay absent.
+            if NOT_FLAGS.contains(&token) {
+                assert!(
+                    !known.iter().any(|k| k == token),
+                    "{token} is listed as absent but gct has it"
+                );
+            } else {
                 assert!(
                     known.iter().any(|k| k == token),
                     "{token} is in GCT.md but gct has no such flag"
