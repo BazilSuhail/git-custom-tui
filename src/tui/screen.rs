@@ -1,5 +1,4 @@
 use crate::model::Theme;
-use crate::tui::animation;
 use crate::tui::mascot::{self, Look, Mood};
 use crate::tui::theme::{self, Palette};
 use anyhow::{Context, Result};
@@ -29,12 +28,10 @@ fn tick() -> u64 {
     (elapsed.as_millis() / TICK.as_millis()) as u64
 }
 
-/// The panel keeps this width at most, so wide terminals get room for side animations.
+/// The panel is at most this wide; on wider terminals it is centred with blank margins.
 const PANEL_MAX_WIDTH: u16 = 76;
 const PANEL_MIN_WIDTH: u16 = 48;
 const PANEL_MIN_HEIGHT: u16 = 12;
-/// Narrowest gutter that still shows an animation, in columns.
-const GUTTER_MIN: usize = 10;
 /// Rows that are not header or body: borders, header divider, footer divider and footer.
 const CHROME_ROWS: u16 = 5;
 
@@ -340,31 +337,6 @@ pub fn body_line(row: u16) -> Option<usize> {
         .then(|| (row - body_top) as usize)
 }
 
-/// Animations in the space beside the panel, drawn only where the gutter is wide enough.
-fn draw_gutters(out: &mut impl Write, top: u16, height: u16, left: u16, width: u16) -> Result<()> {
-    let (columns, _) = terminal::size().unwrap_or((100, 30));
-    // Each gutter keeps one blank column between it and the panel border, and one at the screen edge.
-    let left_room = left.saturating_sub(2) as usize;
-    let right_start = left + width + 1;
-    let right_room = columns.saturating_sub(right_start + 1) as usize;
-    let tick = tick();
-    for row in 0..height {
-        if left_room >= GUTTER_MIN {
-            let line = animation::left_row(row, left_room, tick);
-            queue!(out, cursor::MoveTo(1, top + row), Print(muted(line)))?;
-        }
-        if right_room >= GUTTER_MIN {
-            let line = animation::right_row(row, right_room, tick);
-            queue!(
-                out,
-                cursor::MoveTo(right_start, top + row),
-                Print(muted(line))
-            )?;
-        }
-    }
-    Ok(())
-}
-
 /// Draws the panel: mascot header, body lines, footer hints, and an optional cursor.
 /// `cursor` is (row, column) inside the body.
 pub fn draw(body: &[String], footer: &str, cursor: Option<(u16, u16)>) -> Result<()> {
@@ -386,7 +358,6 @@ pub fn draw(body: &[String], footer: &str, cursor: Option<(u16, u16)>) -> Result
     for row in 0..top + height {
         queue!(out, cursor::MoveTo(0, row), Clear(ClearType::CurrentLine))?;
     }
-    draw_gutters(&mut out, top, height, left, width)?;
     queue!(
         out,
         cursor::MoveTo(left, top),
