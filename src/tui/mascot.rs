@@ -73,9 +73,14 @@ fn ring(x: usize, y: usize) -> char {
     }
 }
 
-/// Rows for one look and mood, each exactly `WIDTH` characters.
-pub fn frame(look: Look, mood: Mood) -> Vec<String> {
+/// Animation steps (see `screen::TICK`): idle eyes shut for one step every `BLINK_STEPS`.
+const BLINK_STEPS: u64 = 16;
+
+/// Rows for one look, mood and animation step, each exactly `WIDTH` characters.
+pub fn frame(look: Look, mood: Mood, tick: u64) -> Vec<String> {
+    let blinking = tick % BLINK_STEPS == BLINK_STEPS - 1;
     let eye = match mood {
+        Mood::Idle if blinking => '-',
         Mood::Idle => 'o',
         Mood::Happy => '^',
         Mood::Thinking => '?',
@@ -96,7 +101,12 @@ pub fn frame(look: Look, mood: Mood) -> Vec<String> {
                     } else if y == NOSE_ROW && column == center + gaze {
                         'v'
                     } else if x == ANTENNA_X && y == TIP_ROW {
-                        '@'
+                        // The tip pulses between two glyphs.
+                        if tick.is_multiple_of(2) {
+                            '@'
+                        } else {
+                            '*'
+                        }
                     } else if x == ANTENNA_X && y == ANTENNA_ROW {
                         '|'
                     } else {
@@ -106,4 +116,18 @@ pub fn frame(look: Look, mood: Mood) -> Vec<String> {
                 .collect()
         })
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn idle_eyes_blink_and_the_antenna_pulses() {
+        let open = frame(Look::Center, Mood::Idle, 0);
+        let shut = frame(Look::Center, Mood::Idle, BLINK_STEPS - 1);
+        assert!(open[EYE_ROW].contains('o'));
+        assert!(shut[EYE_ROW].contains('-'));
+        assert_ne!(open[TIP_ROW], frame(Look::Center, Mood::Idle, 1)[TIP_ROW]);
+    }
 }

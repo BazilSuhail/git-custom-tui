@@ -11,11 +11,21 @@ use std::{
     io::{stdout, Write},
     sync::{
         atomic::{AtomicBool, Ordering},
-        Mutex,
+        Mutex, OnceLock,
     },
+    time::{Duration, Instant},
 };
 
-const PANEL_MAX_WIDTH: u16 = 96;
+/// Length of one animation step. The input loop wakes this often, so animations advance while idle.
+pub const TICK: Duration = Duration::from_millis(250);
+
+/// Animation step counter, advanced every `TICK` since the first draw.
+fn tick() -> u64 {
+    static START: OnceLock<Instant> = OnceLock::new();
+    let elapsed = START.get_or_init(Instant::now).elapsed();
+    (elapsed.as_millis() / TICK.as_millis()) as u64
+}
+
 const PANEL_MIN_WIDTH: u16 = 48;
 const PANEL_MIN_HEIGHT: u16 = 12;
 /// Rows that are not header or body: borders, header divider, footer divider and footer.
@@ -85,9 +95,8 @@ pub fn track_pointer(column: u16) -> bool {
 }
 
 fn panel(columns: u16, rows: u16) -> (u16, u16, u16, u16) {
-    let width = PANEL_MAX_WIDTH
-        .min(columns.saturating_sub(4))
-        .max(PANEL_MIN_WIDTH);
+    // Fill the terminal, leaving a two-column margin on each side.
+    let width = columns.saturating_sub(4).max(PANEL_MIN_WIDTH);
     let height = rows.saturating_sub(2).max(PANEL_MIN_HEIGHT);
     let left = columns.saturating_sub(width) / 2;
     (left, 1, width, height)
@@ -156,6 +165,7 @@ fn place(text: &str, offset: usize, text_area: usize) -> String {
 /// Centered title, then the mascot centered below it when the terminal is big enough.
 fn header(columns: u16, rows: u16, text_area: usize) -> Vec<String> {
     let mood = mood();
+    let tick = tick();
 
     let mut info = vec!["\x1b[1m◆  GCT  ·  GIT COMMIT CONTROL  ◆\x1b[0m".to_string()];
     if SUBTITLE.load(Ordering::Relaxed) {
@@ -171,11 +181,11 @@ fn header(columns: u16, rows: u16, text_area: usize) -> Vec<String> {
     if mascot::fits(columns, rows) {
         let offset = text_area.saturating_sub(mascot::WIDTH) / 2;
         lines.extend(
-            mascot::frame(look(), mood)
+            mascot::frame(look(), mood, tick)
                 .iter()
                 .map(|row| place(&shade(row), offset, text_area)),
         );
-        let status = format!("{}{}\x1b[0m", rgb(MID_HEX), status_text(mood));
+        let status = format!("{}{}\x1b[0m", rgb(MID_HEX), status_text(mood, tick));
         let offset = text_area.saturating_sub(visible_width(&status)) / 2;
         lines.push(place(&status, offset, text_area));
     }
@@ -212,12 +222,18 @@ fn shade(row: &str) -> String {
         .collect()
 }
 
-fn status_text(mood: Mood) -> &'static str {
+/// ASCII spinner for the Thinking status.
+const SPINNER: [char; 4] = ['|', '/', '-', '\\'];
+
+fn status_text(mood: Mood, tick: u64) -> String {
     match mood {
-        Mood::Idle => "ready when you are",
-        Mood::Thinking => "working on it...",
-        Mood::Happy => "all done!",
-        Mood::Error => "something went wrong",
+        Mood::Idle => "ready when you are".into(),
+        Mood::Thinking => format!(
+            "{} working on it...",
+            SPINNER[tick as usize % SPINNER.len()]
+        ),
+        Mood::Happy => "all done!".into(),
+        Mood::Error => "something went wrong".into(),
     }
 }
 
@@ -420,6 +436,10 @@ pub fn danger(message: impl AsRef<str>) -> String {
     format!("\x1b[31m{}\x1b[0m", message.as_ref())
 }
 
+/// Active item: near-black bold text on the mascot's bright green (about 7:1 contrast).
 pub fn selected(message: impl AsRef<str>) -> String {
-    format!("\x1b[1;30;46m{}\x1b[0m", message.as_ref())
+    format!(
+        "\x1b[1;38;2;8;22;16;48;2;16;185;129m{}\x1b[0m",
+        message.as_ref()
+    )
 }

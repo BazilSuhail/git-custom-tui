@@ -27,9 +27,12 @@ pub enum Input {
     Click(usize),
 }
 
-/// Next key press or body click, or None when the screen should redraw (resize, or the pointer moved the mascot).
+/// Next key press or body click, or None when the screen should redraw (a tick, resize, or the pointer moved the mascot).
 pub fn read_input() -> Result<Option<Input>> {
     loop {
+        if !event::poll(screen::TICK)? {
+            return Ok(None);
+        }
         match event::read()? {
             Event::Key(key) if key.kind == KeyEventKind::Press => return Ok(Some(Input::Key(key))),
             Event::Mouse(mouse) if mouse.kind == MouseEventKind::Down(MouseButton::Left) => {
