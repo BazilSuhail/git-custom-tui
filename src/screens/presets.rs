@@ -3,10 +3,10 @@ use crossterm::event::KeyCode;
 
 use crate::{
     config,
-    input::{self, confirm, is_interrupt, read_key, CANCELLED},
     model::{preset_problem, Config, Preset, Values},
-    screen,
     screens::menu::styled_menu_line,
+    tui::input::{self, confirm, is_interrupt, read_key, CANCELLED},
+    tui::screen,
     utils::{list::window_start, text::preview},
 };
 

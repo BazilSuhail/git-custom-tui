@@ -1,4 +1,4 @@
-# git-custom-cli (`gct`)
+# git-commit-tui (`gct`)
 
 
 `gct` is a keyboard-driven terminal UI for making Git commits with a custom date and time, a branch to push to, and a multiline message. You fill in the fields from a menu, review a summary, and then `gct` stages everything, creates the commit, and optionally pushes it to `origin`. It is written in Rust on top of `crossterm`, and it runs on Windows, macOS and Linux.
@@ -31,16 +31,16 @@
 Install the published crate:
 
 ```sh
-cargo install git-custom-cli
+cargo install git-commit-tui
 ```
 
-The package is named `git-custom-cli`, but the installed binary is named `gct`.
+The package is named `git-commit-tui`, but the installed binary is named `gct`.
 
 To build from source instead:
 
 ```sh
 git clone <repository-url>
-cd git-custom-cli
+cd "C:\Users\Bazil Suhail\Music\gct\gct"
 cargo build --release
 ```
 
@@ -86,6 +86,12 @@ feat: add auth
 Separate `-ml` items with ` - ` (space, dash, space) or put one item per line. Text inside an item can then mention flags such as `-d` or `--agent`. The short form `-ml "-one -two"` also works, but it starts a new item at every dash after a space (never at `--`).
 
 Run `gct --agent` to print this format for an AI agent, so it can write `gct` commands for you.
+
+## For AI agents
+
+- `gct --agent` prints the flag format for the commit form, for agents to read.
+- `gct --init-agent` writes `GCT.md` into the current directory: rules for committing with gct (when to commit, the flags, quoting, exit codes, and what not to do). It never overwrites an existing file.
+- Agents read `GCT.md` only when told to. Add the line `@GCT.md` to your `CLAUDE.md` or `AGENTS.md`.
 
 ## Setup
 
@@ -432,14 +438,22 @@ cargo build
 Project layout:
 
 ```text
-src/main.rs      Entry point, CLI flag, and the commit workflow
-src/input.rs     Menu, text and date/time editors, external editor, confirmations
-src/screen.rs  Centered panel, drawing, mouse tracking, and terminal setup/restore
-src/mascot.rs    Mascot frames, colors, and the size check
-src/git.rs       Git subprocess calls (branch, status, add, commit, push)
-src/config.rs    Saved configuration load, save and clear
-src/accounts.rs  Saved accounts and applying the active one to global Git config
-src/model.rs     Values, validation and text helpers
+src/main.rs          Entry point: panic hook and exit codes
+src/cli/             Flags and dispatch (mod.rs), --agent and --init-agent (agent.rs),
+                     the flag-based commit (direct.rs), flag checks (tests.rs)
+src/app/             Interactive app: screen router and commit menu (mod.rs),
+                     finalize flow and spinner (finalize.rs)
+src/commit.rs        Helpers shared by the TUI and flag commits
+src/git/             Git adapter (mod.rs), git identity reader (config.rs),
+                     integration tests in temporary repositories (tests.rs)
+src/tui/             Terminal layer: drawing and terminal setup (screen.rs),
+                     keys and prompts (input.rs), mascot (mascot.rs)
+src/screens/         One file per screen: menu, settings, account, branch, presets, diff, help, about, viewer
+src/utils/           Shared helpers: list window and text
+src/config.rs        Saved configuration load, save and clear
+src/accounts.rs      Saved accounts and applying the active one to global Git config
+src/model.rs         Values, validation and text helpers
+assets/gct-rules.md  The GCT.md template that --init-agent writes
 ```
 
 ## License

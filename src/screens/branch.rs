@@ -3,9 +3,9 @@ use crossterm::event::KeyCode;
 
 use crate::{
     git,
-    input::{is_interrupt, read_key, CANCELLED},
-    screen,
     screens::menu::styled_menu_line,
+    tui::input::{is_interrupt, read_key, CANCELLED},
+    tui::screen,
     utils::list::window_start,
 };
 

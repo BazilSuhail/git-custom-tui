@@ -3,11 +3,10 @@ use crossterm::event::KeyCode;
 
 use crate::{
     accounts::{self, Account},
-    gitconfig,
-    input::{confirm, is_interrupt, read_key, read_line, text_input, wait_key, CANCELLED},
     model::Config,
-    screen,
     screens::menu::styled_menu_line,
+    tui::input::{confirm, is_interrupt, read_key, read_line, text_input, wait_key, CANCELLED},
+    tui::screen,
     utils::list::window_start,
 };
 
@@ -69,7 +68,10 @@ pub fn accounts_screen(config: &mut Config) -> Result<()> {
         index = index.min(config.accounts.len());
         let mut body = vec![
             screen::accent("ACCOUNTS"),
-            format!("Active in git: {}", identity_text(&gitconfig::read())),
+            format!(
+                "Active in git: {}",
+                identity_text(&crate::git::config::read())
+            ),
             screen::muted("Press A to add a GitHub account; a browser window opens to sign in."),
             String::new(),
         ];
@@ -248,7 +250,7 @@ fn replace_account(config: &mut Config, position: usize, account: Account) -> Re
 }
 
 /// "Name <email>", the email alone without a name, or "not set" when git has neither.
-fn identity_text(identity: &gitconfig::Identity) -> String {
+fn identity_text(identity: &crate::git::config::Identity) -> String {
     match (identity.name.as_deref(), identity.email.as_deref()) {
         (Some(name), Some(email)) => format!("{name} <{email}>"),
         (Some(name), None) => name.into(),

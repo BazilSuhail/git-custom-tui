@@ -2,9 +2,9 @@ use anyhow::Result;
 use crossterm::event::KeyCode;
 
 use crate::{
-    input::{is_interrupt, read_input, Input, CANCELLED},
     model::Values,
-    screen,
+    tui::input::{is_interrupt, read_input, Input, CANCELLED},
+    tui::screen,
     utils::text::preview,
 };
 

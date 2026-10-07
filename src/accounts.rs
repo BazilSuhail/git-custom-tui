@@ -1,8 +1,7 @@
+use crate::git::global;
 use crate::model::Config;
 use anyhow::{anyhow, bail, Context, Result};
 use serde::{Deserialize, Serialize};
-use std::io::Write;
-use std::process::{Command, ExitStatus, Stdio};
 
 const USERNAME_KEY: &str = "credential.https://github.com.username";
 
@@ -34,7 +33,9 @@ pub struct Original {
 fn valid_username(username: &str) -> bool {
     !username.is_empty()
         && username.len() <= 39
-        && username.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')
+        && username
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '-')
 }
 
 /// First problem with a candidate account, or None when it can be saved.
@@ -94,13 +95,13 @@ pub fn activate(config: &mut Config, label: &str) -> Result<()> {
     } else {
         account.name.as_str()
     };
-    let applied = git_set("user.name", name)
-        .and_then(|_| git_set("user.email", &account.email))
-        .and_then(|_| git_set(USERNAME_KEY, &account.github_username));
+    let applied = global::set("user.name", name)
+        .and_then(|_| global::set("user.email", &account.email))
+        .and_then(|_| global::set(USERNAME_KEY, &account.github_username));
     if let Err(error) = applied {
-        let rolled_back = restore("user.name", before.name.as_deref())
-            .and(restore("user.email", before.email.as_deref()))
-            .and(restore(USERNAME_KEY, before.username.as_deref()))
+        let rolled_back = global::restore("user.name", before.name.as_deref())
+            .and(global::restore("user.email", before.email.as_deref()))
+            .and(global::restore(USERNAME_KEY, before.username.as_deref()))
             .is_ok();
         // Drop the snapshot only when the old values are back. Otherwise keep it on disk,
         // since it is the only record of what the global identity was.
@@ -118,9 +119,9 @@ pub fn activate(config: &mut Config, label: &str) -> Result<()> {
 /// Restores the global git values saved by `activate`, if any.
 pub fn deactivate(config: &mut Config) -> Result<()> {
     if let Some(original) = config.original.clone() {
-        restore("user.name", original.name.as_deref())?;
-        restore("user.email", original.email.as_deref())?;
-        restore(USERNAME_KEY, original.username.as_deref())?;
+        global::restore("user.name", original.name.as_deref())?;
+        global::restore("user.email", original.email.as_deref())?;
+        global::restore(USERNAME_KEY, original.username.as_deref())?;
         config.original = None;
     }
     config.active_account = None;
@@ -129,25 +130,13 @@ pub fn deactivate(config: &mut Config) -> Result<()> {
 
 /// GitHub usernames that Git Credential Manager has a saved login for. Empty if it cannot run.
 pub fn stored_logins() -> Vec<String> {
-    Command::new("git")
-        .args(["credential-manager", "github", "list"])
-        .output()
-        .ok()
-        .filter(|output| output.status.success())
-        .map(|output| {
-            String::from_utf8_lossy(&output.stdout)
-                .lines()
-                .map(|line| line.trim().to_string())
-                .filter(|line| !line.is_empty())
-                .collect()
-        })
-        .unwrap_or_default()
+    global::stored_logins()
 }
 
 /// Opens the browser to sign `username` in to GitHub; Credential Manager stores the login.
 /// Call only with the TUI suspended, because the browser flow prints to the terminal.
 pub fn login(username: &str) -> Result<()> {
-    if !browser_login(&["--username", username])?.success() {
+    if !global::browser_login(&["--username", username])?.success() {
         bail!("GitHub sign-in for {username} did not finish");
     }
     Ok(())
@@ -217,112 +206,20 @@ fn account_from(label: &str, profile: &Profile) -> Account {
     }
 }
 
-fn browser_login(extra: &[&str]) -> Result<ExitStatus> {
-    Command::new("git")
-        .args(["credential-manager", "github", "login"])
-        .args(extra)
-        .arg("--browser")
-        .status()
-        .context("could not start Git Credential Manager")
-}
-
 /// The password Credential Manager holds for `username`. Never put this in an error or a log.
 fn token_for(username: &str) -> Result<String> {
     if !valid_username(username) {
         bail!("invalid GitHub username");
     }
-    let mut child = Command::new("git")
-        .args(["credential", "fill"])
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .context("could not start git credential")?;
-    let request = format!("protocol=https\nhost=github.com\nusername={username}\n\n");
-    // Dropping the handle after the write closes stdin, which tells git the request is complete.
-    child
-        .stdin
-        .take()
-        .context("could not reach git credential")?
-        .write_all(request.as_bytes())
-        .context("could not reach git credential")?;
-    let output = child
-        .wait_with_output()
-        .context("could not read git credential")?;
-    let missing = || anyhow!("no saved GitHub login for {username}");
-    if !output.status.success() {
-        return Err(missing());
-    }
-    String::from_utf8_lossy(&output.stdout)
-        .lines()
-        .find_map(|line| line.strip_prefix("password="))
-        .map(|token| token.trim().to_string())
-        .filter(|token| !token.is_empty())
-        .ok_or_else(missing)
+    global::saved_password(username)?.ok_or_else(|| anyhow!("no saved GitHub login for {username}"))
 }
 
 fn read_global() -> Result<Original> {
     Ok(Original {
-        name: git_get("user.name")?,
-        email: git_get("user.email")?,
-        username: git_get(USERNAME_KEY)?,
+        name: global::get("user.name")?,
+        email: global::get("user.email")?,
+        username: global::get(USERNAME_KEY)?,
     })
-}
-
-// Ok(None) only for a missing key (exit 1). Any other failure is an error, so a
-// snapshot never records a value that was only unreadable.
-fn git_get(key: &str) -> Result<Option<String>> {
-    let output = Command::new("git")
-        .args(["config", "--global", "--get", key])
-        .output()
-        .with_context(|| format!("could not read {key}"))?;
-    match output.status.code() {
-        Some(0) => {
-            let value = String::from_utf8_lossy(&output.stdout).trim().to_string();
-            Ok((!value.is_empty()).then_some(value))
-        }
-        Some(1) => Ok(None),
-        _ => bail!("could not read {key}"),
-    }
-}
-
-fn git_set(key: &str, value: &str) -> Result<()> {
-    let status = Command::new("git")
-        .args(["config", "--global", key, value])
-        .status()
-        .with_context(|| format!("could not set {key}"))?;
-    if !status.success() {
-        bail!("could not set {key}");
-    }
-    Ok(())
-}
-
-fn restore(key: &str, value: Option<&str>) -> Result<()> {
-    match value {
-        Some(value) => {
-            // --replace-all so keys that hold several values restore cleanly.
-            let status = Command::new("git")
-                .args(["config", "--global", "--replace-all", key, value])
-                .status()
-                .with_context(|| format!("could not set {key}"))?;
-            if !status.success() {
-                bail!("could not set {key}");
-            }
-            Ok(())
-        }
-        None => {
-            let status = Command::new("git")
-                .args(["config", "--global", "--unset", key])
-                .status()
-                .with_context(|| format!("could not unset {key}"))?;
-            // Exit code 5 means the key was already unset.
-            if status.success() || status.code() == Some(5) {
-                Ok(())
-            } else {
-                bail!("could not unset {key}")
-            }
-        }
-    }
 }
 
 #[cfg(test)]
@@ -341,7 +238,10 @@ mod tests {
     #[test]
     fn problem_catches_bad_or_duplicate_accounts() {
         let others = [account("work", "a@example.com", "work-user")];
-        assert_eq!(problem(&account("home", "b@example.com", "home-user"), &others), None);
+        assert_eq!(
+            problem(&account("home", "b@example.com", "home-user"), &others),
+            None
+        );
         assert!(problem(&account("", "b@example.com", "home-user"), &others).is_some());
         assert!(problem(&account("work", "b@example.com", "home-user"), &others).is_some());
         assert!(problem(&account("home", "A@example.com", "home-user"), &others).is_some());

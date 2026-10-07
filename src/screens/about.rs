@@ -1,11 +1,11 @@
 use anyhow::Result;
 
-use crate::{config, git, gitconfig, model::Config, screen, screens::viewer};
+use crate::{config, git, model::Config, screens::viewer, tui::screen};
 
 /// Read-only facts for support and bug reports. Each value that needs git or the disk shows
 /// "unavailable" with the reason, instead of failing the screen.
 pub fn about_screen(config: &Config) -> Result<()> {
-    let identity = gitconfig::read();
+    let identity = git::config::read();
     let rows = vec![
         row("gct", format!("v{}", env!("CARGO_PKG_VERSION"))),
         row("git", or_unavailable(git::version())),

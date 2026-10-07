@@ -1,6 +1,6 @@
 use anyhow::Result;
 
-use crate::{git, screen, screens::viewer};
+use crate::{git, screens::viewer, tui::screen};
 
 /// Most diff lines drawn. Past this the list is cut and says so. git still reads the whole diff first.
 const MAX_LINES: usize = 5000;

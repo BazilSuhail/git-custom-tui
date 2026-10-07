@@ -1,4 +1,4 @@
-use std::process::Command;
+use crate::git;
 
 #[derive(Debug, Default)]
 pub struct Identity {
@@ -15,13 +15,8 @@ pub fn read() -> Identity {
 
 // Missing key (exit 1), git not installed, or any other failure all map to None.
 fn get(key: &str) -> Option<String> {
-    let output = Command::new("git")
-        .args(["config", "--get", key])
-        .output()
-        .ok()?;
-    if !output.status.success() {
-        return None;
-    }
-    let value = String::from_utf8_lossy(&output.stdout).trim().to_string();
-    (!value.is_empty()).then_some(value)
+    git::run(&["config", "--get", key])
+        .ok()
+        .map(|value| value.trim().to_string())
+        .filter(|value| !value.is_empty())
 }

@@ -314,7 +314,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "git-custom-cli"
+name = "git-commit-tui"
 version = "2.3.0"
 dependencies = [
  "anyhow",

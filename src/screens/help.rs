@@ -1,6 +1,6 @@
 use anyhow::Result;
 
-use crate::{screen, screens::viewer};
+use crate::{screens::viewer, tui::screen};
 
 /// Keys for every screen, shown from Settings. Kept as plain text so it reads well in any terminal.
 const HELP: &[&str] = &[

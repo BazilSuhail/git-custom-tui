@@ -1,13 +1,13 @@
 [package]
-name = "git-custom-cli"
+name = "git-commit-tui"
 version = "2.3.0"
 edition = "2021"
 description = "Fast, keyboard-driven terminal UI for dated Git commits"
 default-run = "gct"
 license = "MIT"
 readme = "README.md"
-documentation = "https://docs.rs/git-custom-cli"
-keywords = ["git", "commit", "tui", "cli"]
+documentation = "https://docs.rs/git-commit-tui"
+keywords = ["git", "commit", "tui"]
 categories = ["command-line-utilities", "development-tools"]
 include = ["src/**", "Cargo.toml", "Cargo.lock", "README.md", "LICENSE"]
 

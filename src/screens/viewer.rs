@@ -2,8 +2,8 @@ use anyhow::{bail, Result};
 use crossterm::event::KeyCode;
 
 use crate::{
-    input::{is_interrupt, read_key, CANCELLED},
-    screen,
+    tui::input::{is_interrupt, read_key, CANCELLED},
+    tui::screen,
 };
 
 /// Footer for every read-only screen that scrolls a list of lines.

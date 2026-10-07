@@ -3,17 +3,17 @@ use crossterm::event::KeyCode;
 
 use crate::{
     accounts, config,
-    input::{confirm, is_interrupt, read_key, CANCELLED},
     model::{Config, StartScreen},
-    screen,
     screens::{about::about_screen, help::help_screen, menu::styled_menu_line},
+    tui::input::{confirm, is_interrupt, read_key, CANCELLED},
+    tui::screen,
     utils::list::window_start,
 };
 
 const SETTINGS_HINT: &str = "Up/Down or W/S move  ·  Enter select  ·  Esc/Q quit  ·  Ctrl+C quit";
 
-/// Lines the screen uses besides the list: title, blank line, and room for a notice.
-const CHROME_ROWS: usize = 5;
+/// Lines the screen uses besides the list: title, hint sentence, blank line, and room for a notice.
+const CHROME_ROWS: usize = 6;
 
 /// Where the Settings screen sends the user next.
 pub enum Next {
@@ -54,7 +54,13 @@ pub fn settings_screen(config: &mut Config, notice: Option<&str>) -> Result<Next
             .collect();
         let visible = screen::body_rows().saturating_sub(CHROME_ROWS);
         let start = window_start(index, lines.len(), visible);
-        let mut body = vec![screen::accent("SETTINGS"), String::new()];
+        let mut body = vec![
+            screen::accent("SETTINGS"),
+            screen::muted(
+                "Use ↑/↓ to move and Enter to change a setting. Open on startup sets the screen gct opens first.",
+            ),
+            String::new(),
+        ];
         body.extend(lines.into_iter().skip(start).take(visible));
         match &note {
             Some(Note::Info(message)) => {

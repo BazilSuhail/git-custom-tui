@@ -1,4 +1,4 @@
-use crate::mascot::{self, Look, Mood};
+use crate::tui::mascot::{self, Look, Mood};
 use anyhow::{Context, Result};
 use crossterm::{
     cursor,
