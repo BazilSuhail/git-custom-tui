@@ -19,7 +19,7 @@ const CONFIRM_HINT: &str = "Y yes  ·  N no  ·  Enter default  ·  Ctrl+C quit"
 const LINE_HINT: &str = "Enter save  ·  Esc cancel  ·  Ctrl+C quit";
 const MESSAGE_HINT: &str = "Enter new line  ·  Ctrl+S save  ·  Esc cancel  ·  Ctrl+C quit";
 const MASK_HINT: &str =
-    "Digits type  ·  Left/Right move  ·  Backspace clear  ·  Enter save  ·  Esc cancel  ·  Ctrl+C quit";
+    "Up/Down change  ·  Digits type  ·  Left/Right move  ·  Backspace clear  ·  Enter save  ·  Esc cancel  ·  Ctrl+C quit";
 
 pub enum Input {
     Key(KeyEvent),
@@ -153,6 +153,43 @@ pub fn text_input(prompt: &str, initial: &str, multiline: bool, optional: bool) 
     }
 }
 
+/// Steps the whole date or time field under `position` by `delta`, wrapping inside its range.
+fn bump(chars: &mut [char], template: &str, position: usize, delta: i64) {
+    let Some(token) = template.chars().nth(position) else {
+        return;
+    };
+    let group: Vec<usize> = template
+        .char_indices()
+        .filter(|(_, c)| *c == token)
+        .map(|(index, _)| index)
+        .collect();
+    let (low, high) = match token {
+        'Y' => (1000, 9999),
+        'M' => (1, 12),
+        'D' => (1, 31),
+        'h' => (0, 23),
+        _ => (0, 59),
+    };
+    let digits: String = group
+        .iter()
+        .map(|&index| {
+            if chars[index] == '_' {
+                '0'
+            } else {
+                chars[index]
+            }
+        })
+        .collect();
+    let Ok(value) = digits.parse::<i64>() else {
+        return;
+    };
+    let next = (value - low + delta).rem_euclid(high - low + 1) + low;
+    let text = format!("{next:0width$}", width = group.len());
+    for (&index, digit) in group.iter().zip(text.chars()) {
+        chars[index] = digit;
+    }
+}
+
 pub fn masked(prompt: &str, initial: &str, date: bool) -> Result<String> {
     let template = if date { "YYYY-MM-DD" } else { "hh:mm:ss" };
     let fallback = if date {
@@ -216,6 +253,8 @@ pub fn masked(prompt: &str, initial: &str, date: bool) -> Result<String> {
                     slot += 1;
                 }
             }
+            KeyCode::Up => bump(&mut chars, template, slots[slot], 1),
+            KeyCode::Down => bump(&mut chars, template, slots[slot], -1),
             KeyCode::Left => slot = slot.saturating_sub(1),
             KeyCode::Right => slot = (slot + 1).min(slots.len() - 1),
             KeyCode::Home => slot = 0,
@@ -317,5 +356,24 @@ pub fn confirm(context: &[String], prompt: &str, default: bool) -> Result<bool> 
             KeyCode::Char('n' | 'N') => return Ok(false),
             _ => {}
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::bump;
+
+    fn run(text: &str, template: &str, at: usize, delta: i64) -> String {
+        let mut chars: Vec<char> = text.chars().collect();
+        bump(&mut chars, template, at, delta);
+        chars.into_iter().collect()
+    }
+
+    #[test]
+    fn up_and_down_step_a_field_and_wrap_inside_its_range() {
+        assert_eq!(run("2026-12-31", "YYYY-MM-DD", 8, 1), "2026-12-01");
+        assert_eq!(run("2026-01-15", "YYYY-MM-DD", 5, -1), "2026-12-15");
+        assert_eq!(run("23:59:59", "hh:mm:ss", 0, 1), "00:59:59");
+        assert_eq!(run("00:__:__", "hh:mm:ss", 3, 1), "00:01:__");
     }
 }

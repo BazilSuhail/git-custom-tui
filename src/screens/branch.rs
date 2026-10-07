@@ -9,7 +9,8 @@ use crate::{
     utils::list::window_start,
 };
 
-const BRANCH_HINT: &str = "Up/Down or W/S move  ·  Enter select  ·  Esc/Q cancel  ·  Ctrl+C quit";
+const BRANCH_HINT: &str =
+    "Up/Down or Left/Right move  ·  Enter select  ·  Esc/Q cancel  ·  Ctrl+C quit";
 
 /// Lines the screen uses besides the list: the title and the blank line under it.
 const CHROME_ROWS: usize = 2;
@@ -53,8 +54,12 @@ pub fn pick_branch(current: &str) -> Result<BranchPick> {
             bail!(CANCELLED);
         }
         match key.code {
-            KeyCode::Up | KeyCode::Char('w' | 'W') => index = (index + rows_len - 1) % rows_len,
-            KeyCode::Down | KeyCode::Char('s' | 'S') => index = (index + 1) % rows_len,
+            KeyCode::Up | KeyCode::Left | KeyCode::Char('w' | 'W') => {
+                index = (index + rows_len - 1) % rows_len
+            }
+            KeyCode::Down | KeyCode::Right | KeyCode::Char('s' | 'S') => {
+                index = (index + 1) % rows_len
+            }
             KeyCode::Enter | KeyCode::Char(' ') => {
                 return Ok(match branches.get(index) {
                     Some(name) => BranchPick::Branch(name.clone()),

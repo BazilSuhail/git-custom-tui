@@ -1,6 +1,6 @@
 [package]
 name = "git-commit-tui"
-version = "2.3.0"
+version = "1.0.0"
 edition = "2021"
 description = "Fast, keyboard-driven terminal UI for dated Git commits"
 default-run = "gct"

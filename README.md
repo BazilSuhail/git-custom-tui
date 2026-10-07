@@ -1,27 +1,27 @@
 # git-commit-tui (`gct`)
 
-
 `gct` is a keyboard-driven terminal UI for making Git commits with a custom date and time, a branch to push to, and a multiline message. You fill in the fields from a menu, review a summary, and then `gct` stages everything, creates the commit, and optionally pushes it to `origin`. It is written in Rust on top of `crossterm`, and it runs on Windows, macOS and Linux.
 
 ## Features
 
 - Menu-driven commit flow with a "fields ready" counter (date, time, branch, message).
-- Keyboard date (`YYYY-MM-DD`) and time (`HH:MM:SS`) masks that reject invalid values.
+- Date (`YYYY-MM-DD`) and time (`HH:MM:SS`) masks that you can type or step with the arrow keys, and that reject invalid values.
 - Inline single-line and multiline message editors, plus an external editor option.
-- Startup summary of the current branch and working-tree status.
+- Presets that save and apply a branch and message, and a branch picker.
+- Diff, history, working-tree and undo screens, so you can check the repository without leaving `gct`.
 - Normal commit, amend mode, and dry run (preview only).
 - Commit date applied to both author and committer date.
 - Optional push to `origin` after the commit, with `--force-with-lease` when amending.
-- Last date, branch and message are remembered for the next run.
-- A small mascot in the header that turns toward the mouse pointer.
 - Saved Git accounts (label, name, email, GitHub username) that you can switch between. See [Accounts](#accounts).
+- Six colour themes, a header mascot that follows the mouse pointer and blinks, and a status line that shows what it is doing.
+- A flag mode (`-d`, `-t`, `-b`, `-m`, `-ml`, `--push`) for scripts and AI agents.
 
 ## Requirements
 
 - Rust and Cargo, to install or build from source. The crate uses edition 2021.
 - Git available on `PATH`.
 - An interactive terminal for the TUI. `gct` refuses to open the TUI when stdin or stdout is not a terminal. The [flag mode](#commit-without-the-tui) works without one.
-- Run it from inside a Git repository.
+- Run it from inside a Git repository for the commit screens. Settings also works outside one.
 
 > [!IMPORTANT]
 > `gct` must be started directly in a shell. Piping its output or running it from a script without a terminal makes it exit with `gct needs an interactive terminal; run it directly in a shell`. From scripts and agents, use the flags instead (see [Commit without the TUI](#commit-without-the-tui)).
@@ -40,7 +40,7 @@ To build from source instead:
 
 ```sh
 git clone <repository-url>
-cd "C:\Users\Bazil Suhail\Music\gct\gct"
+cd git-commit-tui
 cargo build --release
 ```
 
@@ -51,7 +51,7 @@ The optimized binary is written to `target/release/gct` (`target\release\gct.exe
 1. Open a terminal in a Git repository that has changes to commit.
 2. Run `gct`. It opens on the Settings screen (see [Settings](#settings)).
 3. Choose **Commit menu**.
-4. Set the date, time, branch and message from the menu. Use `Enter` on each row.
+4. Set the date, time, branch and message from the menu. Press `Enter` on each row.
 5. Choose **Finalize & commit**.
 6. Confirm the summary, then answer the push question.
 
@@ -105,19 +105,25 @@ On the first run there is no saved configuration, so the date and time start as 
 
 ### Saved configuration
 
-`gct` stores the last date, branch and message, along with your saved accounts, in a JSON file:
+`gct` stores its settings in a JSON file:
 
 | OS | Path |
 | --- | --- |
 | Windows | `%USERPROFILE%\.config\git-commit-tui\config.json` |
 | macOS / Linux | `~/.config/git-commit-tui/config.json` |
 
-The commit values are written only after a successful commit (never for a dry run). They use three keys: `last_date`, `last_branch` and `last_message`. Saved accounts are written as soon as you add, edit, delete or activate one (see [Accounts](#accounts)). The startup screen (`start_screen`) and saved presets (`presets`) are also written as soon as you change them.
+The file holds these keys:
+
+- `last_date`, `last_branch` and `last_message`: written only after a successful commit (never for a dry run).
+- `accounts` and `active_account`: written as soon as you add, edit, delete or activate an account (see [Accounts](#accounts)).
+- `start_screen`: the screen `gct` opens on. Written as soon as you change it.
+- `theme`: the colour theme. Written as soon as you change it. An unknown value falls back to the default theme.
+- `presets`: saved branch and message pairs. Written as soon as you change them.
 
 > [!NOTE]
-> The folder and file are created the first time `gct` saves after a successful commit.
+> The folder and file are created the first time `gct` saves. Settings changes create them too.
 
-To reset the saved values:
+To reset the saved values from the command line:
 
 ```sh
 gct --clear-config
@@ -189,16 +195,31 @@ Email comes from your public GitHub email when there is one. Otherwise `gct` use
 > [!WARNING]
 > To read your profile, `gct` asks Git Credential Manager for the GitHub token and uses it for one request to `api.github.com`. The token is kept in memory only. `gct` never writes it to a file or prints it.
 
+## Themes
+
+Settings has a **Theme** row. Enter cycles through six themes, and the choice is saved at once:
+
+| Theme | Colours |
+| --- | --- |
+| Matcha (default) | emerald and lime |
+| Sora | sky blue and gold |
+| Kitsune | orange and cream |
+| Sakura | pink and white |
+| Shinobi | violet and pink |
+| Kage | silver and white |
+
+Each theme is two colours. `gct` blends them across the frame, the title, the active menu row and the tags, and it derives the dimmer shades for inactive rows and hints from the same two. Warnings and errors use the second colour; errors are bold.
+
 ## Usage
 
 ### Settings
 
-`gct` opens on the Settings screen. It has three rows:
+`gct` opens on the Settings screen. It has these rows:
 
 | Row | What it does |
 |-----|--------------|
 | Open on startup | Switches the screen `gct` opens on, between **Settings** (the default) and **Commit menu**. The choice is saved at once. |
-| Theme | Cycles the colour theme: Matcha, Sora, Kitsune, Sakura, Shinobi or Kage. The choice is saved at once. |
+| Theme | Cycles the colour theme (see [Themes](#themes)). The choice is saved at once. |
 | Accounts | Opens the account screen (see [Accounts](#accounts)). |
 | Commit menu | Opens the commit menu. |
 | About and diagnostics | Read-only facts for bug reports: gct and git versions, config path, repository, branch, remotes, git identity, active account, counts. |
@@ -208,7 +229,7 @@ Email comes from your public GitHub email when there is one. Otherwise `gct` use
 | Key | Action |
 |-----|--------|
 | Up / Down, `w` / `s` (any case) | Move the selection |
-| Enter / Space | Open the row, or toggle the startup screen |
+| Enter / Space | Open the row, or change the setting on it |
 | Esc / `q` (any case) | Quit |
 | Ctrl+C | Quit |
 
@@ -224,13 +245,16 @@ The menu shows `MISSION CONTROL [n/4 FIELDS READY]` and these rows:
 | --- | --- |
 | Edit date | Opens the date mask |
 | Edit time | Opens the time mask |
-| Edit branch | Sets the branch to push to |
+| Edit branch | Opens the branch picker (see [Diff, presets, branch picker and undo](#diff-presets-branch-picker-and-undo)) |
 | Edit message | Opens the inline message editor |
 | Edit msg (editor) | Opens the message in an external editor |
 | Edit options | Toggles amend and dry run (shows `normal`, `amend`, `dry-run` or `amend, dry-run`) |
-| Account | Opens the account picker. The row shows the active account (see [Accounts](#accounts)) |
-| View history | Opens the git history screen (see below) |
+| Presets | Saves, applies and deletes branch and message presets |
+| View history | Opens the git history screen (see [History](#history)) |
 | View working tree | Shows every `git status --short` line, read fresh. These are the files the commit stages. Scroll with Up/Down, PgUp/PgDn, Home/End; Esc/`q` goes back |
+| View diff | Shows what the next commit includes |
+| Account | Opens the account picker. The row shows the active account (see [Accounts](#accounts)) |
+| Undo last commit | Undoes the last commit if it is not pushed (see below) |
 | Finalize & commit | Validates the fields, shows the summary, and runs the commit |
 
 | Key | Action |
@@ -265,11 +289,12 @@ The top line shows the current branch and its upstream, or `no upstream`. In a r
 
 ### Date and time masks
 
-Each digit fills the highlighted slot and the cursor moves to the next one. Separators are fixed.
+Each field is highlighted in turn. Separators are fixed.
 
 | Key | Action |
 | --- | --- |
-| `0`-`9` | Type a digit into the highlighted slot |
+| `0`-`9` | Type a digit into the highlighted slot, then move to the next slot |
+| Up / Down | Add or subtract one from the whole field under the cursor. Values wrap inside their range (for example, day 31 goes to 01) |
 | Left / Right | Move between slots |
 | Home / End | Jump to the first / last slot |
 | Backspace | Clear the current slot and move left |
@@ -282,9 +307,9 @@ Validation messages: `Complete all fields before continuing`, `Not a valid calen
 
 ### Text editors
 
-The branch field uses the single-line editor. The message uses the multiline editor.
+The branch field uses the picker described below. The message uses the editors here.
 
-| Key | Single line (branch) | Multiline (message) |
+| Key | Single line | Multiline (message) |
 | --- | --- | --- |
 | Typing, Left / Right, Home / End, Backspace, Delete | Edit text | Edit text |
 | Enter | Save | New line |
@@ -312,7 +337,7 @@ Ctrl+C at the summary prompt cancels without committing and quits. Ctrl+C at the
 ### Diff, presets, branch picker and undo
 
 - **View diff** shows what the next commit includes: the changes against `HEAD`, then untracked files, which `git add .` also stages. The list is capped at 5000 lines. In a repository with no commits yet, nothing is tracked, so every file appears in the untracked list instead.
-- **Edit branch** opens a picker of local branches, with the current push target selected. The last row types a name instead.
+- **Edit branch** opens a picker of local branches, with the current push target selected. Up/Down or Left/Right move the selection, and Enter picks it. The last row types a name instead.
 - **Presets** saves a branch and message under a name (`A`), applies one (`Enter`, after a confirm if it would replace a typed message), or deletes one (`D`). Names are unique and case-insensitive, up to 40 characters, with at most 50 presets.
 - **Undo last commit** undoes the commit after a confirm, with its changes still staged. It is refused when the commit is already on a remote, when `HEAD` is detached, when there is no parent commit, or while a merge, cherry-pick or revert is in progress. It restores the commit message only into an empty message field. Otherwise the message is in `git reflog`.
 - **Help**, on the Settings screen, lists the keys for each screen.
@@ -415,7 +440,7 @@ No. Normal and amend modes run `git add .`, which stages all changes under the d
 The mascot is drawn only when the terminal is at least 50 columns wide and 32 rows tall. Below that size the header shows only the title and tagline.
 
 **What does the mascot do?**
-It turns its eyes and nose toward your mouse pointer as you move it over the terminal, and its face and status line change with the state (ready, working, done, or error).
+It turns its eyes and nose toward your mouse pointer as you move it over the terminal. Its eyes blink now and then, its antenna pulses, and its face and status line change with the state (ready, working, done, or error). While `gct` is working, the status line shows a spinner.
 
 **Why can't I select text with the mouse?**
 `gct` turns on mouse capture while it runs, so most terminals stop handling mouse selection. Check your terminal's documentation for a way to bypass this.
@@ -428,11 +453,12 @@ It is a safer force push: it refuses to overwrite remote commits that your local
 
 ## Development
 
-Check formatting, lint, and build:
+Check formatting, lint, tests and build:
 
 ```sh
 cargo fmt --check
 cargo clippy --all-targets -- -D warnings
+cargo test
 cargo build
 ```
 
@@ -445,15 +471,18 @@ src/cli/             Flags and dispatch (mod.rs), --agent and --init-agent (agen
 src/app/             Interactive app: screen router and commit menu (mod.rs),
                      finalize flow and spinner (finalize.rs)
 src/commit.rs        Helpers shared by the TUI and flag commits
-src/git/             Git adapter (mod.rs), git identity reader (config.rs),
-                     integration tests in temporary repositories (tests.rs)
+src/git/             Git adapter (mod.rs), global config and Credential Manager (global.rs),
+                     git identity reader (config.rs), integration tests in temporary
+                     repositories (tests.rs)
 src/tui/             Terminal layer: drawing and terminal setup (screen.rs),
-                     keys and prompts (input.rs), mascot (mascot.rs)
-src/screens/         One file per screen: menu, settings, account, branch, presets, diff, help, about, viewer
+                     keys and prompts (input.rs), mascot (mascot.rs),
+                     colour themes (theme.rs)
+src/screens/         One file per screen: menu, settings, account, branch, presets,
+                     diff, history, working tree, help, about, viewer
 src/utils/           Shared helpers: list window and text
 src/config.rs        Saved configuration load, save and clear
 src/accounts.rs      Saved accounts and applying the active one to global Git config
-src/model.rs         Values, validation and text helpers
+src/model.rs         Values, validation, themes and text helpers
 assets/gct-rules.md  The GCT.md template that --init-agent writes
 ```
 
