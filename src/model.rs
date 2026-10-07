@@ -15,33 +15,39 @@ pub enum StartScreen {
 #[serde(rename_all = "lowercase")]
 pub enum Theme {
     #[default]
-    Green,
-    Ocean,
-    Amber,
-    Rose,
-    Violet,
-    Mono,
+    #[serde(alias = "green")]
+    Matcha,
+    #[serde(alias = "ocean")]
+    Sora,
+    #[serde(alias = "amber")]
+    Kitsune,
+    #[serde(alias = "rose")]
+    Sakura,
+    #[serde(alias = "violet")]
+    Shinobi,
+    #[serde(alias = "mono")]
+    Kage,
 }
 
 impl Theme {
     /// Every theme, in the order Settings cycles through them.
     pub const ALL: [Theme; 6] = [
-        Theme::Green,
-        Theme::Ocean,
-        Theme::Amber,
-        Theme::Rose,
-        Theme::Violet,
-        Theme::Mono,
+        Theme::Matcha,
+        Theme::Sora,
+        Theme::Kitsune,
+        Theme::Sakura,
+        Theme::Shinobi,
+        Theme::Kage,
     ];
 
     pub fn name(self) -> &'static str {
         match self {
-            Theme::Green => "Green",
-            Theme::Ocean => "Ocean",
-            Theme::Amber => "Amber",
-            Theme::Rose => "Rose",
-            Theme::Violet => "Violet",
-            Theme::Mono => "Mono",
+            Theme::Matcha => "Matcha",
+            Theme::Sora => "Sora",
+            Theme::Kitsune => "Kitsune",
+            Theme::Sakura => "Sakura",
+            Theme::Shinobi => "Shinobi",
+            Theme::Kage => "Kage",
         }
     }
 
@@ -310,13 +316,19 @@ mod tests {
     use super::{preset_problem, with_bullets, Config, Preset, StartScreen, Theme};
 
     #[test]
-    fn theme_defaults_to_green_and_cycles_back_to_itself() {
+    fn theme_defaults_to_matcha_and_cycles_back_to_itself() {
         let old: Config =
             serde_json::from_str(r#"{"last_date":"","last_branch":"","last_message":""}"#).unwrap();
-        assert_eq!(old.theme, Theme::Green);
+        assert_eq!(old.theme, Theme::Matcha);
+        // Names saved by earlier versions still load.
+        let saved: Config = serde_json::from_str(
+            r#"{"last_date":"","last_branch":"","last_message":"","theme":"ocean"}"#,
+        )
+        .unwrap();
+        assert_eq!(saved.theme, Theme::Sora);
         // Stepping through every theme must come back to the first one.
-        let back = (0..Theme::ALL.len()).fold(Theme::Green, |theme, _| theme.next());
-        assert_eq!(back, Theme::Green);
+        let back = (0..Theme::ALL.len()).fold(Theme::Matcha, |theme, _| theme.next());
+        assert_eq!(back, Theme::Matcha);
     }
 
     #[test]
@@ -326,7 +338,7 @@ mod tests {
             let json =
                 format!(r#"{{"last_date":"","last_branch":"","last_message":"","theme":{theme}}}"#);
             let config: Config = serde_json::from_str(&json).unwrap();
-            assert_eq!(config.theme, Theme::Green, "{theme}");
+            assert_eq!(config.theme, Theme::Matcha, "{theme}");
         }
     }
 

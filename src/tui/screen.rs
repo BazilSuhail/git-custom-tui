@@ -41,7 +41,7 @@ const DEAD_ZONE: i32 = 6;
 static MOOD: Mutex<Mood> = Mutex::new(Mood::Idle);
 static LOOK: Mutex<Look> = Mutex::new(Look::Center);
 static SUBTITLE: AtomicBool = AtomicBool::new(true);
-static THEME: Mutex<Theme> = Mutex::new(Theme::Green);
+static THEME: Mutex<Theme> = Mutex::new(Theme::Matcha);
 
 /// Shows or hides the header subtitle (the main menu hides it).
 pub fn set_subtitle(show: bool) {
@@ -56,17 +56,17 @@ pub fn set_theme(theme: Theme) {
 }
 
 /// Palette of the active theme.
-fn colors() -> &'static Palette {
+fn colors() -> Palette {
     theme::palette(THEME.lock().map_or(Theme::default(), |current| *current))
 }
 
-/// Key facts on the main menu: the palette's ink on its select color.
+/// Header tag: dark text on the secondary colour.
 pub fn tag(message: impl AsRef<str>) -> String {
     let palette = colors();
     format!(
-        "{}{} {} \x1b[0m",
+        "\x1b[1m{}{} {} \x1b[0m",
         rgb(palette.ink),
-        background(palette.select),
+        background(palette.secondary),
         message.as_ref()
     )
 }
@@ -186,7 +186,13 @@ fn header(columns: u16, rows: u16, text_area: usize) -> Vec<String> {
     let mood = mood();
     let tick = tick();
 
-    let mut info = vec!["\x1b[1m◆  GCT  ·  GIT COMMIT CONTROL  ◆\x1b[0m".to_string()];
+    let palette = colors();
+    let title = gradient(
+        "◆  GCT  ·  GIT COMMIT CONTROL  ◆",
+        palette.primary,
+        palette.secondary,
+    );
+    let mut info = vec![format!("\x1b[1m{title}")];
     if SUBTITLE.load(Ordering::Relaxed) {
         info.push(muted("Fast, dated commits from your terminal"));
     }
@@ -204,16 +210,15 @@ fn header(columns: u16, rows: u16, text_area: usize) -> Vec<String> {
                 .iter()
                 .map(|row| place(&shade(row), offset, text_area)),
         );
-        let status = format!("{}{}\x1b[0m", rgb(colors().mid), status_text(mood, tick));
+        let status = gradient(&status_text(mood, tick), palette.primary, palette.secondary);
         let offset = text_area.saturating_sub(visible_width(&status)) / 2;
         lines.push(place(&status, offset, text_area));
     }
     lines
 }
 
-/// Frame and divider color from the active palette.
-fn frame_color() -> Color {
-    let hex = colors().frame;
+/// Terminal colour for a `0xRRGGBB` value.
+fn tone(hex: u32) -> Color {
     Color::Rgb {
         r: (hex >> 16) as u8,
         g: (hex >> 8) as u8,
@@ -264,26 +269,32 @@ fn status_text(mood: Mood, tick: u64) -> String {
     }
 }
 
+/// One framed line: primary side bar on the left, secondary on the right.
 fn frame_row(out: &mut impl Write, left: u16, row: u16, inner: u16, text: &str) -> Result<()> {
+    let palette = colors();
     queue!(
         out,
         cursor::MoveTo(left, row),
-        SetForegroundColor(frame_color()),
+        SetForegroundColor(tone(palette.primary)),
         Print("│"),
         ResetColor,
         Print(pad(text, inner)),
-        SetForegroundColor(frame_color()),
+        SetForegroundColor(tone(palette.secondary)),
         Print("│"),
     )?;
     Ok(())
 }
 
 fn divider(out: &mut impl Write, left: u16, row: u16, width: u16) -> Result<()> {
+    let palette = colors();
     queue!(
         out,
         cursor::MoveTo(left, row),
-        SetForegroundColor(frame_color()),
-        Print(border(width, "├", "─", "┤")),
+        Print(gradient(
+            &border(width, "├", "─", "┤"),
+            palette.primary,
+            palette.secondary
+        )),
     )?;
     Ok(())
 }
@@ -352,6 +363,7 @@ pub fn draw(body: &[String], footer: &str, cursor: Option<(u16, u16)>) -> Result
     } = layout();
     let header_rows = header.len() as u16;
     let footer_divider = body_top + body_rows;
+    let palette = colors();
 
     let mut out = stdout();
     queue!(out, terminal::BeginSynchronizedUpdate, cursor::Hide)?;
@@ -361,8 +373,11 @@ pub fn draw(body: &[String], footer: &str, cursor: Option<(u16, u16)>) -> Result
     queue!(
         out,
         cursor::MoveTo(left, top),
-        SetForegroundColor(frame_color()),
-        Print(border(width, "╭", "─", "╮")),
+        Print(gradient(
+            &border(width, "╭", "─", "╮"),
+            palette.primary,
+            palette.secondary
+        )),
     )?;
     for (index, line) in header.iter().enumerate() {
         frame_row(&mut out, left, top + 1 + index as u16, inner, line)?;
@@ -377,8 +392,11 @@ pub fn draw(body: &[String], footer: &str, cursor: Option<(u16, u16)>) -> Result
     queue!(
         out,
         cursor::MoveTo(left, top + height - 1),
-        SetForegroundColor(frame_color()),
-        Print(border(width, "╰", "─", "╯")),
+        Print(gradient(
+            &border(width, "╰", "─", "╯"),
+            palette.primary,
+            palette.secondary
+        )),
         ResetColor,
     )?;
     match cursor {
@@ -452,8 +470,13 @@ pub fn muted(message: impl AsRef<str>) -> String {
     paint(false, colors().muted, message)
 }
 
+/// Section titles: bold, sweeping from primary to secondary.
 pub fn accent(message: impl AsRef<str>) -> String {
-    paint(false, colors().accent, message)
+    let palette = colors();
+    format!(
+        "\x1b[1m{}",
+        gradient(message.as_ref(), palette.primary, palette.secondary)
+    )
 }
 
 pub fn success(message: impl AsRef<str>) -> String {
@@ -461,25 +484,45 @@ pub fn success(message: impl AsRef<str>) -> String {
 }
 
 pub fn warning(message: impl AsRef<str>) -> String {
-    paint(true, colors().warning, message)
+    paint(false, colors().warning, message)
 }
 
 pub fn danger(message: impl AsRef<str>) -> String {
     paint(true, colors().danger, message)
 }
 
-/// Active item: the palette's ink in bold on its select color.
-pub fn selected(message: impl AsRef<str>) -> String {
-    let palette = colors();
-    format!(
-        "\x1b[1m{}{}{}\x1b[0m",
-        rgb(palette.ink),
-        background(palette.select),
-        message.as_ref()
-    )
+/// Each character of `text`, prefixed by `style` for its place along the line (0.0 first, 1.0 last).
+fn along(text: &str, style: impl Fn(f32) -> String) -> String {
+    let last = text.chars().count().saturating_sub(1).max(1) as f32;
+    text.chars()
+        .enumerate()
+        .map(|(index, ch)| format!("{}{ch}", style(index as f32 / last)))
+        .collect()
 }
 
-/// Text being typed: the accent color in reverse video, so the field shows as a block.
+/// Text that sweeps from `from` to `to` across its width.
+fn gradient(text: &str, from: u32, to: u32) -> String {
+    format!("{}\x1b[0m", along(text, |t| rgb(theme::mix(from, to, t))))
+}
+
+/// Active item: dark bold text on a background that sweeps from primary to secondary.
+pub fn selected(message: impl AsRef<str>) -> String {
+    let palette = colors();
+    let cells = along(message.as_ref(), |t| {
+        format!(
+            "{}{}",
+            rgb(palette.ink),
+            background(theme::mix(palette.primary, palette.secondary, t))
+        )
+    });
+    format!("\x1b[1m{cells}\x1b[0m")
+}
+
+/// Text being typed: the primary colour in reverse video, so the field shows as a block.
 pub fn field(message: impl AsRef<str>) -> String {
-    format!("\x1b[7m{}{}\x1b[0m", rgb(colors().accent), message.as_ref())
+    format!(
+        "\x1b[7m{}{}\x1b[0m",
+        rgb(colors().primary),
+        message.as_ref()
+    )
 }

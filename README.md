@@ -198,7 +198,7 @@ Email comes from your public GitHub email when there is one. Otherwise `gct` use
 | Row | What it does |
 |-----|--------------|
 | Open on startup | Switches the screen `gct` opens on, between **Settings** (the default) and **Commit menu**. The choice is saved at once. |
-| Theme | Cycles the colour theme: Green, Ocean, Amber, Rose, Violet or Mono. The choice is saved at once. |
+| Theme | Cycles the colour theme: Matcha, Sora, Kitsune, Sakura, Shinobi or Kage. The choice is saved at once. |
 | Accounts | Opens the account screen (see [Accounts](#accounts)). |
 | Commit menu | Opens the commit menu. |
 | About and diagnostics | Read-only facts for bug reports: gct and git versions, config path, repository, branch, remotes, git identity, active account, counts. |
