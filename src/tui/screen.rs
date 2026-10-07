@@ -198,6 +198,13 @@ const MID_HEX: u32 = 0x10b981;
 const INNER_HEX: u32 = 0x059669;
 const FACE_HEX: u32 = 0xa7f3d0;
 
+/// Frame and divider color, the same green as the mascot's middle ring.
+const FRAME: Color = Color::Rgb {
+    r: 0x10,
+    g: 0xb9,
+    b: 0x81,
+};
+
 /// 24-bit foreground escape for a `0xRRGGBB` color.
 fn rgb(hex: u32) -> String {
     format!(
@@ -241,11 +248,11 @@ fn frame_row(out: &mut impl Write, left: u16, row: u16, inner: u16, text: &str) 
     queue!(
         out,
         cursor::MoveTo(left, row),
-        SetForegroundColor(Color::Cyan),
+        SetForegroundColor(FRAME),
         Print("│"),
         ResetColor,
         Print(pad(text, inner)),
-        SetForegroundColor(Color::Cyan),
+        SetForegroundColor(FRAME),
         Print("│"),
     )?;
     Ok(())
@@ -255,7 +262,7 @@ fn divider(out: &mut impl Write, left: u16, row: u16, width: u16) -> Result<()> 
     queue!(
         out,
         cursor::MoveTo(left, row),
-        SetForegroundColor(Color::Cyan),
+        SetForegroundColor(FRAME),
         Print(border(width, "├", "─", "┤")),
     )?;
     Ok(())
@@ -334,7 +341,7 @@ pub fn draw(body: &[String], footer: &str, cursor: Option<(u16, u16)>) -> Result
     queue!(
         out,
         cursor::MoveTo(left, top),
-        SetForegroundColor(Color::Cyan),
+        SetForegroundColor(FRAME),
         Print(border(width, "╭", "─", "╮")),
     )?;
     for (index, line) in header.iter().enumerate() {
@@ -350,7 +357,7 @@ pub fn draw(body: &[String], footer: &str, cursor: Option<(u16, u16)>) -> Result
     queue!(
         out,
         cursor::MoveTo(left, top + height - 1),
-        SetForegroundColor(Color::Cyan),
+        SetForegroundColor(FRAME),
         Print(border(width, "╰", "─", "╯")),
         ResetColor,
     )?;
@@ -416,24 +423,35 @@ pub fn resume() -> Result<()> {
     result
 }
 
+/// Every text color is a green shade, so the screen stays in one hue.
+const MUTED_HEX: u32 = 0x3a9d74;
+const ACCENT_HEX: u32 = 0x6ee7b7;
+const WARNING_HEX: u32 = 0xa7f3d0;
+const DANGER_HEX: u32 = 0x34d399;
+
+fn paint(bold: bool, hex: u32, message: impl AsRef<str>) -> String {
+    let weight = if bold { "\x1b[1m" } else { "" };
+    format!("{weight}{}{}\x1b[0m", rgb(hex), message.as_ref())
+}
+
 pub fn muted(message: impl AsRef<str>) -> String {
-    format!("\x1b[90m{}\x1b[0m", message.as_ref())
+    paint(false, MUTED_HEX, message)
 }
 
 pub fn accent(message: impl AsRef<str>) -> String {
-    format!("\x1b[36m{}\x1b[0m", message.as_ref())
+    paint(false, ACCENT_HEX, message)
 }
 
 pub fn success(message: impl AsRef<str>) -> String {
-    format!("\x1b[32m{}\x1b[0m", message.as_ref())
+    paint(false, MID_HEX, message)
 }
 
 pub fn warning(message: impl AsRef<str>) -> String {
-    format!("\x1b[33m{}\x1b[0m", message.as_ref())
+    paint(true, WARNING_HEX, message)
 }
 
 pub fn danger(message: impl AsRef<str>) -> String {
-    format!("\x1b[31m{}\x1b[0m", message.as_ref())
+    paint(true, DANGER_HEX, message)
 }
 
 /// Active item: near-black bold text on the mascot's bright green (about 7:1 contrast).

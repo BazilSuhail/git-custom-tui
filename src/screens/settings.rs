@@ -41,6 +41,7 @@ pub fn settings_screen(config: &mut Config, notice: Option<&str>) -> Result<Next
         };
         let rows = [
             format!("Open on startup : {startup}"),
+            format!("Theme : {}", config.theme.name()),
             "Accounts".to_string(),
             "Commit menu".to_string(),
             "About and diagnostics".to_string(),
@@ -91,10 +92,14 @@ pub fn settings_screen(config: &mut Config, notice: Option<&str>) -> Result<Next
                     };
                     config::save(config)?;
                 }
-                1 => return Ok(Next::Accounts),
-                2 => return Ok(Next::Commit),
-                3 => about_screen(config)?,
-                4 => note = reset_saved(config)?,
+                1 => {
+                    config.theme = config.theme.next();
+                    config::save(config)?;
+                }
+                2 => return Ok(Next::Accounts),
+                3 => return Ok(Next::Commit),
+                4 => about_screen(config)?,
+                5 => note = reset_saved(config)?,
                 _ => help_screen()?,
             },
             KeyCode::Esc | KeyCode::Char('q' | 'Q') => return Ok(Next::Quit),

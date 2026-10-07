@@ -20,6 +20,7 @@ const HELP: &[&str] = &[
     "  Finalize          shows a summary, then commits and optionally pushes",
     "",
     "SETTINGS EXTRAS",
+    "  Theme                   cycles the colour theme. Green is the only one for now",
     "  About and diagnostics   versions, paths, identity, accounts and presets, read-only",
     "  Reset saved values      deletes accounts, presets and last values after a confirm",
     "",

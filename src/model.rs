@@ -10,6 +10,33 @@ pub enum StartScreen {
     Main,
 }
 
+/// The colour theme. Green is the only one for now; add a variant here to add another.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Theme {
+    #[default]
+    Green,
+}
+
+impl Theme {
+    /// Every theme, in the order Settings cycles through them.
+    pub const ALL: [Theme; 1] = [Theme::Green];
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Theme::Green => "Green",
+        }
+    }
+
+    pub fn next(self) -> Theme {
+        let index = Self::ALL
+            .iter()
+            .position(|theme| *theme == self)
+            .unwrap_or(0);
+        Self::ALL[(index + 1) % Self::ALL.len()]
+    }
+}
+
 /// A saved branch and message, applied from the presets screen.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Preset {
@@ -34,6 +61,8 @@ pub struct Config {
     pub original: Option<crate::accounts::Original>,
     #[serde(default)]
     pub start_screen: StartScreen,
+    #[serde(default)]
+    pub theme: Theme,
     #[serde(default)]
     pub presets: Vec<Preset>,
 }
@@ -255,7 +284,15 @@ fn split_compact(list: &str) -> Vec<&str> {
 
 #[cfg(test)]
 mod tests {
-    use super::{preset_problem, with_bullets, Config, Preset, StartScreen};
+    use super::{preset_problem, with_bullets, Config, Preset, StartScreen, Theme};
+
+    #[test]
+    fn theme_defaults_to_green_and_cycles_back_to_itself() {
+        let old: Config =
+            serde_json::from_str(r#"{"last_date":"","last_branch":"","last_message":""}"#).unwrap();
+        assert_eq!(old.theme, Theme::Green);
+        assert_eq!(Theme::Green.next(), Theme::Green);
+    }
 
     #[test]
     fn preset_rules_block_bad_or_duplicate_presets() {
